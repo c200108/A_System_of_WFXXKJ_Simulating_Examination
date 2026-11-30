@@ -23,6 +23,6 @@ api
   .then(setSiteConfig)
   .catch(() => {
     console.warn('读取 /api/config 失败，改用内置默认值')
-    applyTheme('default', 'large')
+    applyTheme('default', 'large', 'system', 'times')
   })
   .finally(() => app.mount('#app'))
