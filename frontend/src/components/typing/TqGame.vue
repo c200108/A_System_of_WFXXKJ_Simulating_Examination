@@ -23,7 +23,7 @@ const props = defineProps({
   starBase: { type: Number, default: 68 },
   skin: { type: String, default: 'fun' },
   quality: { type: String, default: 'auto' },
-  // 画面右上角的「自动演示」和「设置」（画质、界面风格）：测试阶段先开着，正式版可以关掉、只在后台配
+  // 画面右上角的「设置」（画质、界面风格；预览页另有「自动演示」）：测试阶段先开着，正式版可以关掉、只在后台配
   tools: { type: Boolean, default: true }
 })
 
@@ -82,7 +82,9 @@ function pickQuality(id) {
   engine?.setQuality(id)
 }
 
-// 自动演示：只在游戏画面里自己打字给你看，不填打字框、不交成绩
+// 自动演示：只在游戏画面里自己打字给你看，不填打字框、不交成绩。
+// 只给预览页用（构建时设 VITE_TYPING_DEMO=1 才有），正式网站没有播放键和「自动演示」设置
+const DEMO_ON = import.meta.env.VITE_TYPING_DEMO === '1'
 const DEMO_TEXT = {
   english: 'the small brown bird sang a simple song by the open window. we learn typing every day and practice makes perfect.',
   chinese: '信息技术让我们的学习和生活更加方便。打字的时候要坐端正，眼睛看屏幕，手指放在基准键上。'
@@ -234,6 +236,7 @@ watch(
     <div ref="host" class="tq-game" />
     <Teleport v-if="tools && toolsEl" :to="toolsEl">
       <button
+        v-if="DEMO_ON"
         type="button"
         class="pnl ibtn"
         :class="{ on: demo }"
@@ -260,7 +263,7 @@ watch(
             <button v-for="k in SKINS" :key="k.id" type="button" :class="{ on: skinNow === k.id }" @click="pickSkin(k.id)">{{ k.name }}</button>
           </div>
         </div>
-        <div class="prow"><span>自动演示</span>
+        <div v-if="DEMO_ON" class="prow"><span>自动演示</span>
           <div class="pseg">
             <button v-for="(l, i) in SIM_LEVELS" :key="l.name" type="button" :class="{ on: simLv === i }" @click="simLv = i">{{ l.name }}</button>
           </div>

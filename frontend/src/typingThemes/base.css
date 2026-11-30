@@ -180,9 +180,41 @@
 .tq-rank b { color: var(--tq-acc); }
 .tq-rank-note { margin: 12px 0 0; font-size: 13px; line-height: 1.7; }
 .tq-rank-note .muted { color: var(--tq-muted); font-size: 12px; }
-.tq-chart { display: block; width: 100%; height: 90px; margin-top: 12px; }
-.tq-chart .ln { fill: none; stroke: var(--tq-acc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.tq-chart .ar { fill: rgba(var(--tq-acc-rgb), 0.14); }
+/* 速度曲线：svg 拉伸画线（线宽不跟着拉），坐标、最高点的字用 HTML 盖在上面 */
+.tq-chart { margin-top: 12px; padding: 10px 12px 6px; }
+.tq-chart-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--tq-muted); margin-bottom: 8px; }
+.tq-chart-head > span + span { margin-left: 10px; }
+.tq-chart-head small { font-weight: 400; }
+.tq-chart-legend { font-weight: 400; display: inline-flex; align-items: center; }
+.tq-chart-legend i { display: inline-block; width: 16px; height: 0; margin: 0 5px 0 10px; border-top: 2.5px solid var(--tq-acc); border-radius: 2px; }
+.tq-chart-legend i:first-child { margin-left: 0; }
+.tq-chart-legend .lg-avg { border-top: 1.5px dashed var(--tq-muted); }
+.tq-chart-body { position: relative; padding: 0 0 18px 34px; }
+.tq-plot { position: relative; height: 96px; }
+.tq-chart-draw { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.tq-plot svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.tq-plot .grid { stroke: var(--tq-line); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.tq-plot .grid.base { stroke-dasharray: none; stroke: var(--tq-muted); opacity: .45; }
+.tq-plot .ln { fill: none; stroke: var(--tq-acc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tq-plot .ar { fill: rgba(var(--tq-acc-rgb), 0.14); }
+.tq-plot .avg { stroke: var(--tq-muted); stroke-width: 1.5; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; opacity: .8; }
+.tq-chart-y { position: absolute; left: 0; top: 0; width: 28px; height: 96px; }
+.tq-chart-y span, .tq-chart-x span { position: absolute; font-size: 11px; line-height: 1; color: var(--tq-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tq-chart-y span { right: 0; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
+.tq-chart-x { position: absolute; left: 34px; right: 0; bottom: 0; height: 12px; }
+.tq-chart-x span { top: 0; -webkit-transform: translateX(-50%); transform: translateX(-50%); }
+.tq-chart-x span.a0 { -webkit-transform: none; transform: none; }
+.tq-chart-x span.a2 { -webkit-transform: translateX(-100%); transform: translateX(-100%); }
+.tq-peak-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--tq-acc); box-shadow: 0 0 0 3px var(--tq-chart-bg, var(--tq-panel)), 0 0 0 4.5px rgba(var(--tq-acc-rgb), .35); }
+.tq-peak-tag { position: absolute; margin-top: -10px; -webkit-transform: translate(-50%, -100%); transform: translate(-50%, -100%); padding: 2px 7px; border-radius: 7px; background: var(--tq-acc); color: #fff; font-size: 11.5px; line-height: 1.4; white-space: nowrap; box-shadow: 0 3px 8px rgba(var(--tq-acc-rgb), .3); }
+.tq-peak-tag b { font-size: 13px; }
+.tq-peak-tag small { opacity: .85; }
+.tq-peak-tag.l { margin-left: -8px; -webkit-transform: translate(0, -100%); transform: translate(0, -100%); }
+.tq-peak-tag.r { margin-left: 8px; -webkit-transform: translate(-100%, -100%); transform: translate(-100%, -100%); }
+.tq-avg-tag { position: absolute; margin-top: -3px; padding: 1px 3px; border-radius: 4px; background: var(--tq-chart-bg, var(--tq-panel)); -webkit-transform: translateY(-100%); transform: translateY(-100%); font-size: 11px; line-height: 1; color: var(--tq-muted); white-space: nowrap; }
+.tq-avg-tag.r { right: 2px; }
+.tq-avg-tag.l { left: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tq-ok-note { margin: 12px 0 0; color: var(--tq-ok); font-weight: 600; font-size: 13.5px; }
 .tq-void-note { margin: 12px 0 0; color: var(--tq-bad); font-weight: 600; font-size: 13.5px; }
 

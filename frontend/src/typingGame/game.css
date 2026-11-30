@@ -322,3 +322,28 @@ html.dark .gstage[data-skin=fun]{--p-bg:#1b2232;--p-fg:#e6ecf7;--p-fg2:#93a1bb;-
 .gstage[data-skin=pixel] .gauge b,.gstage[data-skin=pixel] .tprog,.gstage[data-skin=pixel] .toast b,.gstage[data-skin=pixel] .toast span:last-child{font-size:12px;letter-spacing:0}
 .gstage[data-skin=pixel] .node,.gstage[data-skin=pixel] .node .st{font-size:12px}
 .gstage[data-skin=pixel] .settle h4{font-size:24px}
+/* 结束框：整体缩小一点；结束后点画面收起（.peek）看完整画面，再点一下显示 */
+.gstage .settle{cursor:pointer}
+.gstage .settle .card2{width:min(84%,340px);padding:16px 18px 12px;cursor:default}
+.gstage .settle h4{font-size:21px}
+.gstage[data-skin=fun] .settle h4{font-size:22px}
+.gstage[data-skin=sticker] .settle h4{font-size:25px}
+.gstage .settle .big{font-size:17px;margin:8px 0 4px}
+.gstage[data-skin=sticker] .settle .big{font-size:18px}
+.gstage .settle .row{gap:5px;margin:8px 0 2px;font-size:11px}
+.gstage .settle .row div{padding:6px 3px}
+.gstage .settle .row b{font-size:17px}
+.gstage[data-skin=hud] .settle .row b{font-size:17px}
+.gstage .settle .badges{margin:9px 0 11px}
+.gstage .settle .gbtn{padding-top:7px;padding-bottom:7px}
+.gstage .settle .peektip{margin-top:7px;font-size:11px;color:var(--p-fg2);opacity:.8}
+.gstage .settle .peekhint{display:none}
+.gstage .settle.peek{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none;display:block}
+.gstage .settle.peek .card2{display:none}
+.gstage .settle.peek .peekhint{display:block;position:absolute;left:50%;bottom:12px;-webkit-transform:translateX(-50%);transform:translateX(-50%);padding:5px 12px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--settle-bg,var(--p-bg));color:var(--p-fg);opacity:.92;animation:tg-fadein .3s ease-out}
+@keyframes tg-fadein{from{opacity:0}}
+.gstage .gview:has(.settle.peek){cursor:pointer}
+.gstage[data-skin=pixel] .settle h4{font-size:24px}
+.gstage[data-skin=pixel] .settle .big{font-size:24px}
+.gstage[data-skin=pixel] .settle .row,.gstage[data-skin=pixel] .settle .peektip,.gstage[data-skin=pixel] .settle.peek .peekhint{font-size:12px}
+.gstage[data-skin=pixel] .settle .row b{font-size:24px}

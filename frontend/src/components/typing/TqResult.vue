@@ -1,7 +1,8 @@
 <script setup>
 /**
  * 成绩卡：内容和原来的成绩区一一对应（速度/无效、正确率、用时、难度、评价星、全校排名、
- * 排名说明、练习/不计成绩/已提交提示），只是换了样子；chart 给了就多画一条练习中的速度曲线。
+ * 排名说明、练习/不计成绩/已提交提示），只是换了样子；chart 给了就多画一条练习中的速度曲线
+ * （瞬时速度折线 + 平均速度虚线，标出最高点和横纵坐标，数据由 typingFx.js 的 chart() 算好）。
  */
 defineProps({
   result: { type: Object, required: true },
@@ -45,10 +46,41 @@ function fmt(s) {
       </template>
       <span class="muted">（每人只按自己最好的一次排名）</span>
     </p>
-    <svg v-if="chart" class="tq-chart" :viewBox="`0 0 ${chart.w} ${chart.h}`" preserveAspectRatio="none" aria-hidden="true">
-      <polygon class="ar" :points="chart.area" />
-      <polyline class="ln" :points="chart.line" />
-    </svg>
+    <div v-if="chart" class="tq-chart" :class="{ flat: !chart.peak.v }">
+      <div class="tq-chart-head">
+        <span>速度曲线<small>（字/分）</small></span>
+        <span class="tq-chart-legend"><i class="lg-ln" />瞬时速度<template v-if="chart.avg"><i class="lg-avg" />平均</template></span>
+      </div>
+      <div class="tq-chart-body">
+        <div class="tq-chart-y" aria-hidden="true">
+          <span v-for="t in chart.yTicks" :key="t.v" :style="{ top: t.y + '%' }">{{ t.v }}</span>
+        </div>
+        <div class="tq-plot">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line v-for="t in chart.yTicks" :key="t.v" class="grid" :class="{ base: !t.v }" x1="0" x2="100" :y1="t.y" :y2="t.y" />
+          </svg>
+          <!-- 曲线单独一层 div：动画用 clip-path 从左往右揭开，套在 div 上老浏览器也认 -->
+          <div class="tq-chart-draw">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polygon class="ar" :points="chart.area" />
+              <polyline class="ln" :points="chart.line" />
+              <line v-if="chart.avg" class="avg" x1="0" x2="100" :y1="chart.avg.y" :y2="chart.avg.y" />
+            </svg>
+          </div>
+          <span v-if="chart.avg" class="tq-avg-tag" :class="chart.avg.side" :style="{ top: chart.avg.y + '%' }">平均 {{ chart.avg.v }}</span>
+          <template v-if="chart.peak.v">
+            <i class="tq-peak-dot" :style="{ left: chart.peak.x + '%', top: chart.peak.y + '%' }" />
+            <span class="tq-peak-tag" :class="chart.peak.side" :style="{ left: chart.peak.x + '%', top: chart.peak.y + '%' }">
+              最高 <b>{{ chart.peak.v }}</b> 字/分<small> · {{ chart.peak.at }}</small>
+            </span>
+          </template>
+        </div>
+        <div class="tq-chart-x" aria-hidden="true">
+          <span v-for="(t, k) in chart.xTicks" :key="k" :class="['a' + k]" :style="{ left: t.x + '%' }">{{ t.label }}</span>
+        </div>
+      </div>
+      <p class="sr-only">这次最高瞬时速度 {{ chart.peak.v }} 字/分，出现在第 {{ chart.peak.at }}。</p>
+    </div>
     <p v-if="result.practice" class="tq-ok-note">练习结果只给你自己看，不交给老师，可以马上点「再练一次」</p>
     <p v-else-if="result.counted === false" class="tq-void-note">✗ {{ result.note || '正确率太低，这次不计成绩' }}</p>
     <p v-else class="tq-ok-note">{{ okText }}</p>
