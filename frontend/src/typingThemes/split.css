@@ -1,0 +1,58 @@
+
+/* 专注模式关掉后的左右分栏 + 中间的拖动按钮（平时小、鼠标放上去变大，拖动有形变和火花） */
+.tq-split { display: flex; align-items: flex-start; }
+.tq-split > .tq-left { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--tq-gap, 20px); }
+.tq-split > .tq-right { flex: 1 1 0; min-width: 0; position: sticky; top: 12px; }
+.tq-split.on > .tq-left { flex: 0 0 auto; }
+.tq.split .tq-wrap { max-width: 1720px; }
+.tq-left.narrow .tq-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tq-left.tiny .tq-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tq-left.narrow .tq-actions { grid-column: 1 / -1; flex-direction: row; }
+@media (max-width: 900px) {
+  .tq-split { flex-direction: column; gap: 16px; align-items: stretch; }
+  .tq-split.on > .tq-left { width: auto !important; }
+  .tq-split > .tq-right { position: static; }
+  .tq-gutter { display: none !important; }
+}
+/* 专注模式开关 */
+.tq-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+.tq-switch button { position: relative; width: 38px; height: 22px; border-radius: 22px; border: 0; background: var(--tq-line); cursor: pointer; transition: background .2s; flex: none; padding: 0; }
+.tq-switch button::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+.tq-switch button[aria-checked='true'] { background: var(--tq-acc); }
+.tq-switch button[aria-checked='true']::after { transform: translateX(16px); }
+.tq-switch button:disabled { opacity: .5; cursor: not-allowed; }
+.tq-gutter{flex:0 0 18px;align-self:stretch;min-height:320px;display:block;position:relative;cursor:col-resize;touch-action:none;z-index:6;--ky:150px;--vx:0;--sq:1}
+.tq-gutter::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;border-radius:2px;background:var(--tq-line);transition:background .2s,box-shadow .2s,width .2s,left .2s}
+.tq-gutter:hover::before,.tq-gutter.drag::before{left:7px;width:4px;background:linear-gradient(180deg,transparent,var(--tq-acc) 18%,#9b6bff 50%,var(--tq-acc) 82%,transparent);background-size:100% 220%;animation:tq-gflow 1.6s linear infinite;box-shadow:0 0 12px rgba(var(--tq-acc-rgb), 0.55)}
+@keyframes tq-gflow{to{background-position:0 220%}}
+.tq-knob{position:absolute;left:50%;top:var(--ky);width:30px;height:46px;margin:-23px 0 0 -15px;border-radius:10px;cursor:grab;--sq:.72;
+  background:linear-gradient(160deg,#dfe5ff 0,#8ea2ff 26%,var(--tq-acc) 60%,#3a3fb8 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 -3px 6px rgba(20,20,80,.35) inset,0 6px 14px rgba(40,50,140,.35),0 0 0 3px var(--tq-panel);
+  display:grid;place-items:center;transform:translateX(calc(var(--vx)*4px)) scale(calc(var(--sq)*1)) skewX(calc(var(--vx)*-8deg));
+  transition:top .18s cubic-bezier(.3,1.5,.5,1),transform .25s cubic-bezier(.3,1.6,.5,1),box-shadow .2s}
+.tq-knob::before{content:"";position:absolute;top:-6px;right:-6px;bottom:-6px;left:-6px;border-radius:14px;border:2px solid var(--tq-acc);opacity:.0;animation:tq-kpulse 2.4s ease-out infinite}
+.tq-knob::after{content:"";position:absolute;left:4px;right:4px;top:3px;height:9px;border-radius:7px 7px 4px 4px;background:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,0))}
+@keyframes tq-kpulse{0%{transform:scale(.8);opacity:.55}70%,100%{transform:scale(1.35);opacity:0}}
+.tq-knob svg{width:26px;height:26px;overflow:visible;position:relative;z-index:1;filter:drop-shadow(0 1px 0 rgba(20,20,90,.5))}
+.tq-knob .al,.tq-knob .ar{transition:transform .3s cubic-bezier(.3,1.7,.5,1)}
+.tq-knob .al{animation:tq-kL 1.8s ease-in-out infinite}.tq-knob .ar{animation:tq-kR 1.8s ease-in-out infinite}
+@keyframes tq-kL{50%{transform:translateX(-1.6px)}}@keyframes tq-kR{50%{transform:translateX(1.6px)}}
+.tq-knob .eye{transform-origin:13px 13px;animation:tq-blink 4.2s infinite}
+@keyframes tq-blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.tq-gutter:hover .tq-knob{--sq:1.1;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 -3px 6px rgba(20,20,80,.35) inset,0 8px 20px rgba(60,70,200,.45),0 0 0 3px var(--tq-panel),0 0 22px rgba(var(--tq-acc-rgb), 0.6)}
+.tq-gutter:hover .tq-knob .al{animation:none;transform:translateX(-3px)}.tq-gutter:hover .tq-knob .ar{animation:none;transform:translateX(3px)}
+.tq-gutter.drag .tq-knob{cursor:grabbing;--sq:1;transition:top .06s linear,transform .12s ease-out}
+.tq-gutter.drag .tq-knob::before{animation-duration:.9s}
+.tq-gutter.drag.toL .tq-knob .al{transform:translateX(-5px) scale(1.25)}.tq-gutter.drag.toL .tq-knob .ar{transform:translateX(-2px) scale(.7);opacity:.6}
+.tq-gutter.drag.toR .tq-knob .ar{transform:translateX(5px) scale(1.25)}.tq-gutter.drag.toR .tq-knob .al{transform:translateX(2px) scale(.7);opacity:.6}
+.tq-knob.pop{animation:tq-kpop .55s cubic-bezier(.3,1.8,.5,1)}
+@keyframes tq-kpop{0%{transform:scale(1.1)}25%{transform:scale(1.35,.85)}50%{transform:scale(.95,1.2)}75%{transform:scale(1.15,1.05)}100%{transform:scale(1.1)}}
+.tq-knob.spin svg{animation:tq-kspin .6s cubic-bezier(.4,1.6,.5,1)}
+@keyframes tq-kspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.tq-knob.bump{animation:tq-kbump .35s}
+@keyframes tq-kbump{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+.tq-kspark{position:absolute;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:radial-gradient(#fff,var(--tq-acc) 60%,transparent 70%);pointer-events:none;animation:tq-ksp .6s ease-out forwards}
+@keyframes tq-ksp{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.tq-ratiotip{position:absolute;top:calc(var(--ky) + 32px);left:50%;transform:translateX(-50%) translateY(-4px) scale(.85);background:var(--tq-fg);color:var(--tq-panel);font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap;opacity:0;transition:opacity .15s,transform .25s cubic-bezier(.3,1.6,.5,1);pointer-events:none;font-variant-numeric:tabular-nums}
+.tq-gutter.drag .tq-ratiotip{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+@media (prefers-reduced-motion:reduce){.tq-knob,.tq-knob *,.tq-knob::before,.tq-gutter::before{animation:none!important}}

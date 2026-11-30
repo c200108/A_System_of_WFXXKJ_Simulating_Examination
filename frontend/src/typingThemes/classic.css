@@ -1,0 +1,7 @@
+/* 经典：原来打字页的样子（Element Plus 默认风格），手指颜色、连击、彩带都不显示 */
+.tq[data-tq-theme='classic'] .tq-key[class*='f-'] { background: var(--tq-panel); }
+.tq[data-tq-theme='classic'] .tq-legend,
+.tq[data-tq-theme='classic'] ~ .tq-combo,
+.tq[data-tq-theme='classic'] .tq-combo { display: none; }
+.tq[data-tq-theme='classic'] .tq-kpi { box-shadow: none; }
+.tq[data-tq-theme='classic'] .tq-chart { display: none; }

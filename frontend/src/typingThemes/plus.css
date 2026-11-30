@@ -1,0 +1,103 @@
+/*
+ * 高版本浏览器的额外效果（2.30.0）。只在 <html data-tq-tier="plus"> 时生效，由 tier.js 判断：
+ * 浏览器认 color-mix、容器查询、毛玻璃（大约 Chrome/Edge 111 起）才打开。
+ * 机房 Win7 的老浏览器进不到这些规则，看到的就是通用版，功能完全一样。
+ * 这里只加「锦上添花」的东西，不改布局、不改尺寸，关掉也不影响使用。
+ */
+
+/* 1. 背景色块缓慢漂浮（用 transform 动，交给显卡，不拖慢打字） */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] { isolation: isolate; overflow: clip; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun']::before {
+  content: ''; position: absolute; z-index: -1; left: -10%; top: -10%; width: 120%; height: 120%; pointer-events: none;
+  background:
+    radial-gradient(420px 320px at 18% 22%, color-mix(in srgb, #7cc7ff 38%, transparent), transparent 70%),
+    radial-gradient(380px 300px at 82% 30%, color-mix(in srgb, #ff9cc8 32%, transparent), transparent 70%),
+    radial-gradient(460px 360px at 50% 88%, color-mix(in srgb, #8ff0a4 30%, transparent), transparent 70%);
+  filter: blur(10px); animation: tq-plus-drift 26s ease-in-out infinite alternate;
+}
+@keyframes tq-plus-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(3%, -2%, 0) scale(1.05); }
+  100% { transform: translate3d(-3%, 2%, 0) scale(1.02); }
+}
+
+/* 2. 卡片磨砂玻璃：半透明白 + 背景模糊，透出后面的彩色光斑 */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] :is(.tq-card, .tq-kpi, .tq-seg, .tq-pill, .tq-chip) {
+  background: color-mix(in srgb, var(--tq-panel) 74%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+}
+
+/* 3. 鼠标经过的数据块轻轻浮起，四种颜色各自发光 */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), box-shadow .25s; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi:hover { transform: translateY(-3px); }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi-1:hover { box-shadow: var(--tq-shadow), 0 10px 26px color-mix(in srgb, var(--tq-kpi-1) 28%, transparent); }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi-2:hover { box-shadow: var(--tq-shadow), 0 10px 26px color-mix(in srgb, var(--tq-kpi-2) 28%, transparent); }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi-3:hover { box-shadow: var(--tq-shadow), 0 10px 26px color-mix(in srgb, var(--tq-kpi-3) 28%, transparent); }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-kpi-4:hover { box-shadow: var(--tq-shadow), 0 10px 26px color-mix(in srgb, var(--tq-kpi-4) 28%, transparent); }
+
+/* 4. 计时条上有一道流光扫过 */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-timebar i { position: relative; overflow: hidden; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-timebar i::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent);
+  animation: tq-plus-sweep 2.4s ease-in-out infinite;
+}
+@keyframes tq-plus-sweep { to { left: 110%; } }
+
+/* 5. 打对的字闪一下绿光，打错的字闪红光（原来的红绿底色不变，只多一圈光） */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-display .c.ok { animation: tq-plus-okglow .5s ease-out; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-display .c.bad { animation: tq-plus-badglow .5s ease-out; }
+@keyframes tq-plus-okglow { from { text-shadow: 0 0 12px color-mix(in srgb, var(--tq-ok) 90%, transparent); } to { text-shadow: none; } }
+@keyframes tq-plus-badglow { from { box-shadow: 0 0 0 4px color-mix(in srgb, var(--tq-bad) 45%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+
+/* 6. 下一个键的提示光更柔和，带呼吸 */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-key.next {
+  box-shadow: 0 0 0 3px var(--tq-acc), 0 0 22px color-mix(in srgb, var(--tq-acc) 55%, transparent);
+}
+
+/* 7. 切换「打字入门/英文/中文/自由」时，选中块平滑滑过去（View Transitions，Chrome 111 起） */
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-modes button.on { view-transition-name: tq-mode-on; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-stage { view-transition-name: tq-stage; }
+::view-transition-group(tq-mode-on) { animation-duration: .35s; animation-timing-function: cubic-bezier(.3, 1.4, .5, 1); }
+::view-transition-old(tq-stage) { animation: tq-plus-out .18s ease-in both; }
+::view-transition-new(tq-stage) { animation: tq-plus-in .3s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes tq-plus-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes tq-plus-in { from { opacity: 0; transform: translateY(10px) scale(.99); } }
+
+/* 8. 成绩卡：排名块边框有一圈转动的彩虹光，星星扫过一道高光 */
+@property --tq-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-rgrid > .tq-rank { position: relative; border-color: transparent; }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-rgrid > .tq-rank::after {
+  content: ''; position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px; border-radius: inherit; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--tq-ang), #ffb020, #ff5d7a, #a26bff, #4f8cff, #3ad29f, #ffb020);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: tq-plus-spin 4s linear infinite;
+}
+@keyframes tq-plus-spin { to { --tq-ang: 360deg; } }
+html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-stars i {
+  background: linear-gradient(100deg, #f5b301 40%, #fff6c8 50%, #f5b301 60%) 0 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: tq-fun-star .5s cubic-bezier(.3, 1.8, .5, 1) backwards, tq-plus-shine 2.8s ease-in-out 1s infinite;
+}
+@keyframes tq-plus-shine { 0% { background-position: 100% 0; } 60%, 100% { background-position: 0 0; } }
+
+/* 9. 弹窗：背景模糊更深，弹窗本身磨砂玻璃 */
+html[data-tq-tier='plus'] .tq-pop-mask.tq-pop--fun { -webkit-backdrop-filter: blur(8px) saturate(1.2); backdrop-filter: blur(8px) saturate(1.2); }
+html[data-tq-tier='plus'] .el-message-box.tq-pop--fun,
+html[data-tq-tier='plus'] .el-popover.el-popper.tq-pop--fun {
+  background: color-mix(in srgb, #fff 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+}
+html.dark[data-tq-tier='plus'] .el-message-box.tq-pop--fun,
+html.dark[data-tq-tier='plus'] .el-popover.el-popper.tq-pop--fun { background: color-mix(in srgb, #1b2232 82%, transparent); }
+
+/* 10. 分栏拖动按钮的光晕用更细腻的混色 */
+html[data-tq-tier='plus'] .tq-gutter:hover .tq-knob { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tq-acc) 50%, transparent)); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tq-tier='plus'] .tq[data-tq-theme='fun']::before,
+  html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-timebar i::after,
+  html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-rgrid > .tq-rank::after,
+  html[data-tq-tier='plus'] .tq[data-tq-theme='fun'] .tq-stars i { animation: none; }
+}

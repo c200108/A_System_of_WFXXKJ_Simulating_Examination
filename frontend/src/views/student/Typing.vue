@@ -15,29 +15,26 @@
  * 练习中隔一两秒同步输入内容，交成绩只交会话 id 和最终内容。见 typingSession.js。
  */
 import { computed, onMounted, onUnmounted, reactive, ref, nextTick, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+// 弹窗和提示走主题包装（用法与 element-plus 相同，只是带上当前主题的样子）
+import { ElMessage, ElMessageBox } from '../../typingThemes/dialogs'
 import { api } from '../../api'
 import { createTypingGuard, devtoolsOpen } from '../../typingGuard'
 import { createTypingSession } from '../../typingSession'
 import KeyboardTutor from '../../components/KeyboardTutor.vue'
+// 界面（2.30.0）：展示组件 + 主题，换主题只动 typingThemes/，这页的逻辑不用改
+import TqHeader from '../../components/typing/TqHeader.vue'
+import TqSeg from '../../components/typing/TqSeg.vue'
+import TqStats from '../../components/typing/TqStats.vue'
+import TqKeyboard from '../../components/typing/TqKeyboard.vue'
+import TqPinyinHint from '../../components/typing/TqPinyinHint.vue'
+import TqResult from '../../components/typing/TqResult.vue'
+import TqCombo from '../../components/typing/TqCombo.vue'
+import TqSplit from '../../components/typing/TqSplit.vue'
+import TqGame from '../../components/typing/TqGame.vue'
+import { gameSettings } from '../../typingGame/config'
+import { typingTheme } from '../../typingThemes'
+import { createTypingFx } from '../../typingFx'
 import { currentStudent } from '../../auth'
-
-// 键盘五排，和原页面一致
-const KB_ROWS = [
-  ['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='],
-  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\\'],
-  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'"],
-  ['z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/'],
-  [' ']
-]
-const KB_LABEL = [
-  ['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='],
-  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']', '\\'],
-  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'"],
-  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/'],
-  ['空格']
-]
-
 
 const conf = ref(null)
 const mode = ref('keyboard') // keyboard | english | chinese | free
@@ -99,10 +96,6 @@ function freeKeydown(e) {
     // 松开事件不一定收得到（比如按住不放又切了窗口），定时熄灯更稳
     freeLitTimer = setTimeout(() => (freeLit.value = ''), 180)
   }
-}
-
-function freeKeyClass(ch) {
-  return freeLit.value === ch ? 'lit' : 'idle'
 }
 
 function clearFree() {
@@ -230,6 +223,7 @@ async function start() {
   elapsed.value = 0
   leftSec.value = me.limit * 60
   running.value = true
+  fx.resetRun()
   guard.resetRun()
   startedAt = Date.now()
   clearInterval(timer)
@@ -326,6 +320,122 @@ function switchMode(m) {
   if (m === 'free') nextTick(() => freeRef.value?.focus())
 }
 
+// ---------- 界面（只读上面的状态，不改计分）----------
+const theme = typingTheme()
+const fx = createTypingFx()
+// 专注模式（只在英文、中文打字出现）：默认开；关掉后右边出闯关小游戏，记在本机。练习中不能切
+const FOCUS_KEY = 'typingFocus'
+let focusSaved = true
+try {
+  focusSaved = localStorage.getItem(FOCUS_KEY) !== '0'
+} catch (e) {
+  /* 本机存储不可用就默认专注 */
+}
+const focusMode = ref(focusSaved)
+const game = computed(() => gameSettings(conf.value, mode.value, me.difficulty))
+const canGame = computed(() => (mode.value === 'english' || mode.value === 'chinese') && game.value.enabled)
+const splitOn = computed(() => canGame.value && !focusMode.value)
+// 键盘提示（英文、中文打字）：默认关，开了在输入框下面显示键盘——英文提示下一个字母，中文提示下一个字的拼音按键。记在本机
+const KB_KEY = 'typingKbHint'
+let kbSaved = false
+try {
+  kbSaved = localStorage.getItem(KB_KEY) === '1'
+} catch (e) {
+  /* 本机存储不可用就默认关 */
+}
+const kbHint = ref(kbSaved)
+function toggleKbHint() {
+  kbHint.value = !kbHint.value
+  try {
+    localStorage.setItem(KB_KEY, kbHint.value ? '1' : '0')
+  } catch (e) {
+    /* 忽略 */
+  }
+}
+// 输入法里正在拼的字母，给中文拼音提示用
+const pyComp = ref('')
+function toggleFocus() {
+  if (running.value) return
+  focusMode.value = !focusMode.value
+  try {
+    localStorage.setItem(FOCUS_KEY, focusMode.value ? '1' : '0')
+  } catch (e) {
+    /* 忽略 */
+  }
+}
+// 拖完分栏按钮把光标还给输入框
+function backToInput() {
+  if (running.value) nextTick(() => inputRef.value?.focus())
+}
+const displayRef = ref(null)
+
+const statItems = computed(() => {
+  if (isFree.value) {
+    return [
+      { label: '已敲', value: free.keys, unit: '次' },
+      { label: '输入', value: free.text.length, unit: '字' },
+      { label: '最后按键', value: free.lastKey || '—', mono: true }
+    ]
+  }
+  const left = { label: '剩余', value: fmt(leftSec.value), warn: running.value && leftSec.value <= 20 }
+  if (mode.value === 'keyboard') {
+    const st = tutorStat.value
+    return [
+      { label: '状态', value: running.value ? '进行中' : result.value ? '已完成' : '未开始' },
+      { label: '已按对', value: st.correct, unit: '键' },
+      { label: '正确率', value: st.total ? Math.round((st.correct / st.total) * 100) + '%' : '—' },
+      left
+    ]
+  }
+  return [
+    { label: '速度', value: liveSpeed.value, unit: '字/分' },
+    { label: '正确率', value: liveAcc.value + '%' },
+    { label: '进度', value: progress.value + '%' },
+    left
+  ]
+})
+const timeFrac = computed(() =>
+  !isFree.value && running.value && me.limit ? leftSec.value / (me.limit * 60) : null
+)
+// 英文打字提示下一个键
+const nextKey = computed(() =>
+  mode.value === 'english' && running.value ? (target.value[typed.value.length] || '').toLowerCase() : ''
+)
+const chart = computed(() =>
+  result.value && mode.value !== 'keyboard' && fx.samples.value.length >= 2 ? fx.chart(result.value.speed) : null
+)
+
+// 每两秒记一次实时速度，画成绩卡上的曲线
+watch(
+  () => Math.floor(elapsed.value / 2),
+  n => {
+    if (running.value && n > 0 && mode.value !== 'keyboard') fx.samples.value.push(liveSpeed.value)
+  }
+)
+// 多打了一个字：音效、连击；当前字滚到看得见的地方
+watch(typed, (v, old) => {
+  if (!running.value) return
+  if (v.length > old.length) {
+    const i = v.length - 1
+    fx.hit(v[i] === target.value[i])
+  }
+  nextTick(() => {
+    const box = displayRef.value
+    const cur = box?.querySelector('.cur')
+    if (!box || !cur) return
+    const y = cur.offsetTop - box.offsetTop
+    if (y > box.scrollTop + box.clientHeight - 50 || y < box.scrollTop) box.scrollTop = y - 40
+  })
+})
+// 成绩出来：两星以上撒彩带（经典主题不撒）
+const resultRef = ref(null)
+watch(result, r => {
+  if (!r) return
+  if (r.counted !== false && r.stars >= 2 && theme !== 'classic') fx.confetti()
+  // 成绩卡在键盘图下面，自动滚过去
+  nextTick(() => resultRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
+})
+
 onMounted(async () => {
   guard.install()
   try {
@@ -347,553 +457,160 @@ onUnmounted(() => {
   session.stop()
   clearInterval(timer)
   clearTimeout(freeLitTimer)
+  fx.dispose()
 })
 </script>
 
 <template>
-  <div class="wrap">
-    <!-- 顶栏 -->
-    <div class="panel top">
-      <h1>
-        <span class="logo">⌨</span>
-        学生打字训练<small>打字入门 · 英文 · 中文 · 自由打字</small>
-      </h1>
-      <div class="setrow">
-        <div class="field">
-          <label>练习者</label>
-          <span class="whoami">{{ who?.name }}　{{ who?.student_class || '未分班' }}</span>
-        </div>
-        <div class="field">
-          <template v-if="mode === 'keyboard'">
-            <label>课程</label>
-            <el-select v-model="lesson" :disabled="running" style="width: 150px">
-              <el-option v-for="(l, i) in lessons" :key="l.id" :label="`第${i + 1}课 ${l.title}`" :value="l.id" />
-            </el-select>
-          </template>
-          <template v-else>
-            <label>难度</label>
-            <el-select v-model="me.difficulty" :disabled="isFree" style="width: 110px">
-              <el-option v-for="d in conf?.difficulties || []" :key="d" :label="d" :value="d" />
-            </el-select>
-          </template>
-        </div>
-        <div class="field">
-          <label>限时</label>
-          <el-select v-model="me.limit" :disabled="isFree" style="width: 120px">
-            <el-option
-              v-for="t in conf?.time_limits || []"
-              :key="t"
-              :label="`${t} 分钟`"
-              :value="t"
-            />
+  <div class="tq" :class="{ split: splitOn }" :data-tq-theme="theme">
+    <div class="tq-wrap">
+      <!-- 顶栏：模块切换 + 练习者（来自登录账号，不能改） -->
+      <TqHeader :modes="MODE_TABS" :mode="mode" @switch="switchMode">
+        <template #who>
+          <span class="tq-pill static" title="练习者">
+            <span class="av"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg></span>
+            <span>{{ who?.name }}　{{ who?.student_class || '未分班' }}</span>
+          </span>
+        </template>
+      </TqHeader>
+
+      <TqSplit :on="splitOn" @done="backToInput">
+      <!-- 设置条：课程 / 难度、限时、音效 -->
+      <div class="tq-tools">
+        <div v-if="mode === 'keyboard'" class="tq-field">
+          <span class="tq-lbl">课程</span>
+          <el-select v-model="lesson" :disabled="running" style="width: 170px">
+            <el-option v-for="(l, i) in lessons" :key="l.id" :label="`第${i + 1}课 ${l.title}`" :value="l.id" />
           </el-select>
         </div>
-        <div class="modes">
-          <button
-            v-for="m in MODE_TABS"
-            :key="m.k"
-            class="mbtn"
-            :class="{ on: mode === m.k }"
-            @click="switchMode(m.k)"
-          >{{ m.t }}</button>
-        </div>
+        <TqSeg v-else v-model="me.difficulty" label="难度" :options="conf?.difficulties || []" :disabled="isFree || running" />
+        <TqSeg
+          v-model="me.limit"
+          label="限时"
+          :options="conf?.time_limits || []"
+          :format="t => `${t} 分钟`"
+          :disabled="isFree || running"
+        />
+        <div class="tq-grow" />
+        <label v-if="canGame" class="tq-switch" :title="running ? '练习中不能切换' : '关掉专注模式，右边会出现闯关小游戏'">
+          <button type="button" role="switch" :aria-checked="focusMode" :disabled="running" @click="toggleFocus" />
+          专注模式
+        </label>
+        <label v-if="mode === 'english' || mode === 'chinese'" class="tq-switch" title="打开后输入框下面显示键盘，提示下一个该按的键">
+          <button type="button" role="switch" :aria-checked="kbHint" @click="toggleKbHint" />
+          键盘提示
+        </label>
+        <button type="button" class="tq-chip" :class="{ on: fx.sound.value }" :aria-pressed="fx.sound.value" @click="fx.toggleSound()">
+          <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" /><path v-if="fx.sound.value" d="M16.5 8.5a5 5 0 0 1 0 7" /></svg>
+          音效
+        </button>
       </div>
-      <p v-if="isFree" class="note">
+      <p v-if="isFree" class="tq-note">
         自由打字<b>不限时、不计分、也不会提交成绩</b>，随便敲，敲到的键会在下面的键盘上亮起来。
       </p>
-      <p v-else class="note">完成后成绩<b>自动记到你名下</b>，不用另外交，老师那边能看到。</p>
-    </div>
+      <p v-else class="tq-note">完成后成绩<b>自动记到你名下</b>，不用另外交，老师那边能看到。</p>
 
-    <!-- 实时状态条 -->
-    <div class="panel">
-      <div class="livebar">
-        <template v-if="isFree">
-          <div class="seg"><span>已敲</span><b>{{ free.keys }}</b> 次</div>
-          <div class="seg"><span>输入</span><b>{{ free.text.length }}</b> 字</div>
-          <div class="seg">
-            <span>最后按键</span>
-            <b class="lastkey">{{ free.lastKey || '—' }}</b>
-          </div>
-          <div class="grow" />
-          <el-button @click="clearFree">清空重来</el-button>
-        </template>
+      <!-- 实时数据 + 开始/结束 -->
+      <TqStats :items="statItems" :time-frac="timeFrac">
+        <el-button v-if="isFree" @click="clearFree">清空重来</el-button>
         <template v-else>
-          <template v-if="mode === 'keyboard'">
-            <div class="seg"><span>状态</span><b>{{ running ? '进行中' : result ? '已完成' : '未开始' }}</b></div>
-            <div class="seg"><span>已按对</span><b>{{ tutorStat.correct }}</b> 键</div>
-            <div class="seg"><span>正确率</span><b>{{ tutorStat.total ? Math.round((tutorStat.correct / tutorStat.total) * 100) + '%' : '—' }}</b></div>
-          </template>
-          <template v-else>
-            <div class="seg"><span>速度</span><b>{{ liveSpeed }}</b> 字/分</div>
-            <div class="seg"><span>正确率</span><b>{{ liveAcc }}%</b></div>
-            <div class="seg"><span>进度</span><b>{{ progress }}%</b></div>
-          </template>
-          <div class="seg"><span>剩余</span><b>{{ fmt(leftSec) }}</b></div>
-          <div class="grow" />
           <el-button type="primary" :disabled="running || waitLeft > 0" @click="start">
             {{ result ? '再练一次' : '开始' }}
           </el-button>
           <el-button v-if="running" @click="finish(true)">结束并交成绩</el-button>
         </template>
-      </div>
+      </TqStats>
 
-      <!-- 自由打字：不限时的空板子，敲到的键会亮 -->
-      <div v-if="isFree" class="body">
-        <el-input
-          ref="freeRef"
-          v-model="free.text"
-          type="textarea"
-          :rows="4"
-          class="ta"
-          placeholder="点这里开始随便敲。中英文都行，想练输入法就切到中文输入法。"
-          @keydown="freeKeydown"
-        />
-        <div class="kb freekb">
-          <div v-for="(row, i) in KB_ROWS" :key="i" class="krow">
-            <div
-              v-for="(ch, j) in row"
-              :key="j"
-              class="key"
-              :class="[freeKeyClass(ch), { space: ch === ' ' }]"
-            >{{ KB_LABEL[i][j] }}</div>
-          </div>
-        </div>
-        <div class="tip">
-          <template v-if="free.lastCode">
-            刚才按的是 <b>{{ free.lastKey }}</b>
-            <span class="code">（{{ free.lastCode }}）</span>
-          </template>
-          <template v-else>按任意键试试 —— 键盘图上对应的那一格会亮一下。</template>
-        </div>
-      </div>
-
-      <!-- 打字入门 -->
-      <div v-else-if="mode === 'keyboard'" class="body">
-        <KeyboardTutor ref="tutor" :running="running" :lessons="lessons" :lesson="lesson" @done="finish()" />
-      </div>
-
-      <!-- 文本打字 -->
-      <div v-else class="body">
-        <div v-if="!target" class="placeholder">点上方「开始」加载练习文本</div>
-        <template v-else>
-          <div class="display">
-            <span v-for="(c, i) in chars" :key="i" class="c" :class="c.cls">{{ c.ch }}</span>
-          </div>
+      <section class="tq-card tq-stage">
+        <!-- 自由打字：不限时的空板子，敲到的键会亮 -->
+        <template v-if="isFree">
           <el-input
-            ref="inputRef"
-            v-model="typed"
+            ref="freeRef"
+            v-model="free.text"
             type="textarea"
-            :rows="3"
-            :disabled="!running"
-            :placeholder="mode === 'english' ? '在此输入上方英文' : '在此用输入法输入上方中文'"
-            class="ta"
-            @input="onInput"
-            @compositionstart="session.setComposing(true)"
-            @compositionend="session.setComposing(false)"
+            :rows="4"
+            class="tq-ta"
+            placeholder="点这里开始随便敲。中英文都行，想练输入法就切到中文输入法。"
+            @keydown="freeKeydown"
           />
-          <div class="meta">
-            <span>看上方文字逐字输入，错的会标红</span>
-            <span>已输入 {{ typed.length }} / {{ target.length }} 字</span>
+          <TqKeyboard :lit="freeLit" idle-dim :legend="false" />
+          <div class="tq-tip">
+            <template v-if="free.lastCode">
+              刚才按的是 <b>{{ free.lastKey }}</b>
+              <span class="code">（{{ free.lastCode }}）</span>
+            </template>
+            <template v-else>按任意键试试 —— 键盘图上对应的那一格会亮一下。</template>
           </div>
         </template>
-      </div>
+
+        <!-- 打字入门 -->
+        <KeyboardTutor
+          v-else-if="mode === 'keyboard'"
+          ref="tutor"
+          :running="running"
+          :lessons="lessons"
+          :lesson="lesson"
+          @done="finish()"
+        />
+
+        <!-- 文本打字 -->
+        <template v-else>
+          <div v-if="!target" class="tq-placeholder">点上方「开始」加载练习文本</div>
+          <template v-else>
+            <div ref="displayRef" class="tq-display">
+              <span v-for="(c, i) in chars" :key="i" class="c" :class="c.cls">{{ c.ch }}</span>
+            </div>
+            <el-input
+              ref="inputRef"
+              v-model="typed"
+              type="textarea"
+              :rows="3"
+              :disabled="!running"
+              :placeholder="mode === 'english' ? '在此输入上方英文' : '在此用输入法输入上方中文'"
+              class="tq-ta"
+              @input="onInput"
+              @compositionstart="session.setComposing(true)"
+              @compositionupdate="e => (pyComp = e.data || '')"
+              @compositionend="session.setComposing(false); pyComp = ''"
+            />
+            <div class="tq-meta">
+              <span>看上方文字逐字输入，错的会标红</span>
+              <span>已输入 {{ typed.length }} / {{ target.length }} 字</span>
+            </div>
+            <template v-if="kbHint">
+              <TqKeyboard v-if="mode === 'english'" :next="nextKey" />
+              <TqPinyinHint v-else-if="mode === 'chinese'" :text="target" :pos="typed.length" :comp="pyComp" :active="kbHint" />
+            </template>
+          </template>
+        </template>
+      </section>
 
       <!-- 成绩 -->
-      <div v-if="waitLeft > 0" class="waitbar">
+      <div v-if="waitLeft > 0" class="tq-waitbar">
         同一台电脑每分钟只能交一次成绩。这次的成绩已经留好，<b>{{ waitLeft }}</b> 秒后自动交，不用重练，也别关这个页面。
       </div>
-      <div v-if="result" class="result">
-        <h3>本次成绩 · {{ result.module === '键盘' ? '打字入门' : result.module }}</h3>
-        <div class="grid">
-          <div v-if="result.counted === false && result.module !== '键盘'"><span>打字速度</span><b class="void">无效</b></div>
-          <div v-else-if="result.speed"><span>打字速度</span><b>{{ result.speed }} 字/分</b></div>
-          <div v-else><span>敲击键数</span><b>{{ tutorStat.total }} 键</b></div>
-          <div><span>正确率</span><b>{{ result.accuracy }}%</b></div>
-          <div><span>用时</span><b>{{ fmt(result.duration) }}</b></div>
-          <div><span>难度</span><b>{{ result.difficulty }}</b></div>
-          <div>
-            <span>评价</span>
-            <b class="stars">{{ '★'.repeat(result.stars) + '☆'.repeat(3 - result.stars) }}</b>
-          </div>
-          <div v-if="result.rank">
-            <span>全校排名 · {{ result.module }} · {{ result.difficulty }}</span>
-            <b class="rank">第 {{ result.rank }} 名<small> / {{ result.rank_total }} 人</small></b>
-          </div>
-        </div>
-        <p v-if="result.rank" class="rank-note">
-          这次 {{ result.speed }} 字/分，在全校练过「{{ result.module }} · {{ result.difficulty }}」的
-          {{ result.rank_total }} 个同学里排第 {{ result.rank }}。
-          <template v-if="result.best_speed > result.speed">
-            你最好的一次是 {{ result.best_speed }} 字/分，排第 {{ result.best_rank }}。
-          </template>
-          <span class="muted">（每人只按自己最好的一次排名）</span>
-        </p>
-        <p v-if="result.practice" class="ok-note">练习结果只给你自己看，不交给老师，可以马上点「再练一次」</p>
-        <p v-else-if="result.counted === false" class="void-note">✗ {{ result.note || '正确率太低，这次不计成绩' }}</p>
-        <p v-else class="ok-note">✓ 成绩已提交给老师</p>
-      </div>
+      <TqResult v-if="result" ref="resultRef" :result="result" :tutor-total="tutorStat.total" :chart="chart" />
+        <template #side>
+          <TqGame
+            :running="running"
+            :mode="mode"
+            :difficulty="me.difficulty"
+            :limit="me.limit"
+            :target="target"
+            :typed="typed"
+            :games="game.games"
+            :target-speed="game.targetSpeed"
+            :star-base="game.starBase"
+            :skin="game.skin"
+            :quality="game.quality"
+          />
+        </template>
+      </TqSplit>
     </div>
+    <TqCombo :combo="fx.combo" />
   </div>
 </template>
 
 <style scoped>
-.wrap {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 22px 18px 60px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.panel {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
-  overflow: hidden;
-}
-.top {
-  padding: 18px 22px;
-}
-h1 {
-  font-size: 19px;
-  font-weight: 650;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin: 0 0 16px;
-}
-.logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #5b7cfa, #4f6ef7);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-}
-h1 small {
-  font-weight: 400;
-  font-size: 12.5px;
-  color: var(--el-text-color-secondary);
-}
-.setrow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  align-items: flex-end;
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.whoami {
-  display: inline-block;
-  font-size: 13.5px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-regular);
-}
-.field label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-.field i {
-  color: var(--el-color-danger);
-  font-style: normal;
-}
-.modes {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-.mbtn {
-  padding: 8px 18px;
-  border: 1px solid var(--el-border-color);
-  background: var(--el-bg-color);
-  color: var(--el-text-color-regular);
-  border-radius: 9px;
-  cursor: pointer;
-  font-size: 13.5px;
-  font-family: inherit;
-}
-.mbtn:hover {
-  border-color: var(--el-color-primary-light-5);
-}
-.mbtn.on {
-  background: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-  color: #fff;
-  font-weight: 600;
-}
-.note {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 12px 0 0;
-}
-.livebar {
-  display: flex;
-  gap: 22px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 13px 20px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter);
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-}
-.seg {
-  display: flex;
-  flex-direction: column;
-}
-.seg span {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-}
-.seg b {
-  font-size: 15px;
-}
-.grow {
-  flex: 1;
-}
-.body {
-  padding: 20px;
-}
-.rowtabs {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.rowtab {
-  padding: 6px 14px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--el-text-color-secondary);
-}
-.rowtab.on {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-  font-weight: 600;
-}
-.rowtab.done {
-  background: var(--el-color-success-light-9);
-  color: var(--el-color-success);
-  border-color: var(--el-color-success-light-5);
-}
-.kb {
-  padding: 8px 0;
-}
-.krow {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin: 8px 0;
-}
-.key {
-  width: 48px;
-  height: 48px;
-  border: 1.5px solid var(--el-border-color);
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 600;
-  user-select: none;
-  transition: 0.12s;
-}
-.key.space {
-  width: 300px;
-}
-.key.cur {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
-}
-.key.ok {
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-5);
-  color: var(--el-color-success);
-}
-.key.wrong {
-  border-color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-}
-.key.dim {
-  opacity: 0.45;
-}
-/* 自由打字：平时是暗的，敲到哪个键哪个键亮一下 */
-.key.idle {
-  opacity: 0.5;
-}
-.key.lit {
-  opacity: 1;
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary);
-  color: #fff;
-  transform: translateY(2px);
-  box-shadow: 0 0 0 4px var(--el-color-primary-light-8);
-}
-.freekb {
-  margin-top: 18px;
-}
-.lastkey {
-  font-family: ui-monospace, Consolas, monospace;
-}
-.tip .code {
-  color: var(--el-text-color-secondary);
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 12.5px;
-}
-.tip {
-  margin-top: 16px;
-  padding: 14px 18px;
-  background: var(--el-color-primary-light-9);
-  border-radius: 10px;
-  font-size: 13.5px;
-  min-height: 22px;
-}
-.display {
-  /* 原文不让选中，免得复制出去再粘回来 */
-  user-select: none;
-  -webkit-user-select: none;
-  padding: 18px;
-  font-size: 19px;
-  line-height: 2.05;
-  letter-spacing: 0.5px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 10px;
-  background: var(--el-fill-color-blank);
-  min-height: 120px;
-  max-height: 300px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: none;
-  margin-bottom: 14px;
-}
-.c {
-  border-radius: 3px;
-  padding: 0 1px;
-}
-.c.todo {
-  color: var(--el-text-color-placeholder);
-}
-.c.ok {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-}
-.c.bad {
-  color: #fff;
-  background: var(--el-color-danger);
-}
-.c.cur {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: 1px;
-}
-.ta :deep(textarea) {
-  font-size: 17px;
-  line-height: 1.7;
-}
-.meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-top: 7px;
-}
-.placeholder {
-  text-align: center;
-  color: var(--el-text-color-secondary);
-  padding: 50px 0;
-}
-.waitbar {
-  margin: 0 20px 20px;
-  padding: 12px 18px;
-  border-radius: 11px;
-  font-size: 13.5px;
-  background: var(--el-color-warning-light-9);
-  border: 1px solid var(--el-color-warning-light-5);
-  color: var(--el-text-color-regular);
-}
-.result {
-  margin: 0 20px 20px;
-  padding: 18px;
-  border-radius: 11px;
-  background: var(--el-color-success-light-9);
-  border: 1px solid var(--el-color-success-light-5);
-}
-.result h3 {
-  font-size: 16px;
-  margin: 0 0 12px;
-}
-.grid {
-  display: flex;
-  gap: 26px;
-  flex-wrap: wrap;
-}
-.grid div span {
-  display: block;
-  font-size: 11.5px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 3px;
-}
-.grid div b {
-  font-size: 19px;
-}
-.stars {
-  color: #e6a23c;
-  letter-spacing: 3px;
-}
-.rank {
-  color: var(--el-color-primary);
-}
-.rank small {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--el-text-color-secondary);
-}
-.rank-note {
-  margin: 12px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
-.rank-note .muted {
-  color: var(--el-text-color-secondary);
-}
-.void-note {
-  margin: 10px 0 0;
-  color: var(--el-color-danger);
-  font-weight: 600;
-}
-.void {
-  color: var(--el-color-danger);
-}
-.ok-note {
-  margin: 14px 0 0;
-  color: var(--el-color-success);
-  font-weight: 600;
-  font-size: 13px;
-}
-@media (max-width: 820px) {
-  .modes {
-    margin-left: 0;
-    width: 100%;
-  }
-  .key {
-    width: 34px;
-    height: 40px;
-    font-size: 13px;
-  }
-  .key.space {
-    width: 180px;
-  }
-}
+/* 样式都在 typingThemes/（base.css 管布局，每套主题一个文件），这里不再写 */
 </style>

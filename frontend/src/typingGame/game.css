@@ -1,0 +1,324 @@
+/* 打字闯关游戏的样式（2.30.0）。全部限定在 .gstage 里，不影响别的页面。
+ * data-skin 决定外观：fun（趣味轻游，默认）、sticker、hud、pixel。加新外观就加一段 .gstage[data-skin=xxx] 变量。 */
+.gstage .banner{position:absolute;left:50%;top:18%;transform:translate(-50%,-50%) scale(.6);opacity:0;color:#fff;font-weight:800;font-size:26px;text-shadow:0 2px 0 rgba(0,0,0,.35),0 0 18px rgba(0,0,0,.4);white-space:nowrap;pointer-events:none}
+.gstage .banner.show{animation:tg-pop 1.3s ease-out forwards}
+@keyframes tg-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}25%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.gstage .banner.show{animation:none;opacity:1;transform:translate(-50%,-50%)}}
+/* ---- 第 2 版游戏区 ---- */
+.gstage .gwrap [hidden]{display:none!important}
+.gstage .gwrap canvas[hidden]{display:none}
+
+
+.gstage .fx{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden}
+.gstage .fl{position:absolute;transform:translate(-50%,-50%);font-weight:900;white-space:nowrap;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 10px rgba(0,0,0,.35);animation:tg-fl 1s ease-out forwards;font-size:15px}
+.gstage .fl.big{font-size:26px;color:#ffd84a}
+.gstage .fl.good{color:#8dffb4}.gstage .fl.bad{color:#ffb4ad}.gstage .fl.gold{color:#ffd84a}
+@keyframes tg-fl{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}15%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}30%{transform:translate(-50%,-70%) scale(1)}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
+.gstage .gbar{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:7px;background:rgba(10,14,30,.55);backdrop-filter:blur(3px);border-radius:10px;padding:5px 10px;color:#fff;font-size:12px;font-weight:700}
+.gstage .gbar i{display:block;width:120px;height:9px;border-radius:9px;background:rgba(255,255,255,.22);overflow:hidden}
+.gstage .gbar b{display:block;height:100%;width:50%;border-radius:9px;background:#6be38f;transition:width .25s}
+.gstage .gbar em{font-style:normal;font-variant-numeric:tabular-nums;opacity:.9}
+.gstage .combo{position:absolute;right:14px;bottom:12px;display:flex;align-items:baseline;gap:5px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4),0 0 12px rgba(0,0,0,.35)}
+.gstage .combo b{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+.gstage .combo span{font-size:13px;font-weight:800}
+.gstage .combo.t1 b{color:#ffe27a}.gstage .combo.t2 b{color:#ffb347}.gstage .combo.t3 b{color:#ff6b9a}
+.gstage .combo.pop b{animation:tg-cpop .18s ease-out}
+@keyframes tg-cpop{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+.gstage .toast{position:absolute;left:50%;top:48px;transform:translateX(-50%);background:rgba(10,14,30,.72);color:#fff;border-radius:12px;padding:8px 14px;font-size:13px;white-space:nowrap;display:flex;gap:10px;align-items:center;animation:tg-tin .25s ease-out}
+.gstage .toast .s{color:#ffd84a;font-size:17px;letter-spacing:1px}
+@keyframes tg-tin{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+.gstage .settle{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:rgba(8,10,24,.45);backdrop-filter:blur(2px)}
+.gstage .settle .card2{background:var(--panel);color:var(--fg);border-radius:16px;padding:18px 22px;width:min(92%,380px);box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center;animation:tg-tin2 .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes tg-tin2{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.gstage .settle h4{margin:0 0 4px;font-size:19px}
+.gstage .settle .big{font-size:21px;color:var(--gold);letter-spacing:1px;margin:6px 0;white-space:nowrap}
+.gstage .settle .row{display:flex;justify-content:center;gap:16px;font-size:12.5px;color:var(--muted);margin:6px 0;flex-wrap:wrap}
+.gstage .settle .row b{color:var(--fg);font-size:15px;display:block;font-variant-numeric:tabular-nums}
+.gstage .settle .badges{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0 12px}
+.gstage .settle .badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;background:var(--pri-soft);color:var(--pri)}
+.gstage .settle .frame{font-weight:800}
+.gstage .loading{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;color:#cfd6ff;font-size:13px;background:#0d1230}
+.gstage .loading[hidden]{display:none}
+/* ==== 第 4 版游戏区：通用布局 + 5 套皮肤（data-skin） ==== */
+
+
+
+
+
+
+
+.gstage{--cn:"TQ Noto","PingFang SC","Microsoft YaHei",sans-serif;--num:var(--cn);--title:var(--cn);
+  position:relative;flex:1;min-height:520px;border-radius:16px;overflow:hidden;background:#000;container-type:inline-size;font-family:var(--cn);color:var(--fg1)}
+.gstage canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block}
+.gstage [hidden]{display:none!important}
+.gstage button{font-family:inherit;color:inherit}
+.gstage .pnl{position:relative}
+.gstage .pnl{background:var(--p-bg);border:var(--p-bd);border-radius:var(--p-r);box-shadow:var(--p-sh);color:var(--p-fg)}
+
+.gstage .ov-top{position:absolute;left:12px;right:12px;top:12px;display:flex;align-items:flex-start;gap:8px;z-index:4}
+.gstage .ov-top .grow{flex:1}
+.gstage .gseg{display:flex;gap:2px;padding:4px;flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.gstage .gchip{border:0;background:transparent;white-space:nowrap;flex:none;padding:6px 13px;font-size:13px;font-weight:700;cursor:pointer;color:var(--p-fg2);border-radius:var(--chip-r)}
+.gstage .gchip.on{background:var(--chip-on-bg);color:var(--chip-on-fg)}
+.gstage .gchip:disabled{cursor:not-allowed;opacity:1}.gstage .gchip:disabled:not(.on){opacity:.45}
+.gstage .ibtn{width:38px;height:38px;display:grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.gstage .ibtn svg{width:17px;height:17px;fill:var(--p-fg);stroke:var(--p-fg)}
+.gstage .ibtn#setBtn svg{fill:none}
+.gstage .gpop{position:absolute;right:0;top:48px;width:240px;padding:12px;display:grid;gap:8px;font-size:12.5px}
+.gstage .prow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gstage .prow>span{color:var(--p-fg2);font-weight:600}
+.gstage .pseg{display:flex;padding:3px;gap:2px;border-radius:var(--chip-r);background:var(--sunk)}
+.gstage .pseg button{border:0;background:transparent;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--p-fg2);border-radius:var(--chip-r)}
+.gstage .pseg button.on{background:var(--chip-on-bg);color:var(--chip-on-fg)}
+.gstage .pnote{font-size:11.5px;color:var(--p-fg2);text-align:right;margin-top:-2px}
+
+.gstage .gbar{position:absolute;left:12px;top:62px;display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12px;font-weight:700;z-index:3;backdrop-filter:none}
+.gstage .gbar i{display:block;width:110px;height:8px;background:var(--sunk);overflow:hidden;border-radius:var(--bar-r)}
+.gstage .gbar b{display:block;height:100%;transition:width .25s;border-radius:var(--bar-r)}
+.gstage .gbar em{font-style:normal;font-family:var(--num);font-variant-numeric:tabular-nums;color:var(--p-fg2)}
+.gstage .gbar em.lead{color:var(--st-ok)}.gstage .gbar em.lag{color:var(--st-bad)}
+
+.gstage .toast{position:absolute;left:50%;top:100px;transform:translateX(-50%);padding:8px 16px;font-size:13px;white-space:nowrap;display:flex;gap:10px;align-items:center;z-index:3;animation:tg-tin .25s ease-out}
+.gstage .toast b{font-family:var(--title);font-weight:700;font-size:15px}
+.gstage .toast .s{color:var(--gold);font-size:15px;letter-spacing:1px}
+.gstage .toast span:last-child{color:var(--p-fg2);font-family:var(--num);font-weight:600}
+
+.gstage .banner{z-index:5;font-family:var(--title);top:36%}
+.gstage .combo{right:18px;bottom:44px;z-index:3;text-shadow:none;align-items:center;gap:6px}
+.gstage .combo b{font-family:var(--num);line-height:1}
+
+.gstage .dock{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:14px;padding:10px 16px;z-index:3}
+.gstage .gauge{position:relative;width:68px;flex:none;text-align:center}
+.gstage .gauge svg{display:block;width:58px;height:58px;margin:0 auto;transform:rotate(-90deg)}
+.gstage .gauge circle{fill:none;stroke-width:var(--ring-w)}
+.gstage .gauge .trk{stroke:var(--ring-trk)}
+.gstage .gauge .val{stroke:var(--st-norm);stroke-linecap:var(--ring-cap);stroke-dasharray:119.38;stroke-dashoffset:119.38;transition:stroke-dashoffset .3s,stroke .3s}
+.gstage .gauge[data-st=ok] .val{stroke:var(--st-ok)}.gstage .gauge[data-st=warn] .val{stroke:var(--st-warn)}.gstage .gauge[data-st=bad] .val{stroke:var(--st-bad)}
+.gstage .gauge .tick{stroke:var(--tick);stroke-width:calc(var(--ring-w) + 4px);stroke-dasharray:1.8 117.58;stroke-dashoffset:-79.6}
+.gstage .gauge b{position:absolute;left:0;right:0;top:0;height:58px;line-height:58px;font-family:var(--num);font-size:13.5px;letter-spacing:-.2px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--p-fg)}
+.gstage .gauge span{display:block;margin-top:3px;font-size:11px;font-weight:600;color:var(--p-fg2);white-space:nowrap}
+.gstage .gauge span i{font-style:normal;font-family:var(--num)}
+.gstage .track{flex:1;min-width:0}
+.gstage .trow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.gstage .mood{margin:0;padding:0;background:none;font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--p-fg)}
+.gstage .mood::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--st-norm);flex:none}
+.gstage .mood.g::before{background:var(--st-ok)}.gstage .mood.y::before{background:var(--st-warn)}.gstage .mood.r::before{background:var(--st-bad)}
+.gstage .tprog{font-family:var(--num);font-size:13px;font-weight:700;color:var(--p-fg2);white-space:nowrap}
+.gstage .rail{position:relative;height:var(--rail-h);background:var(--sunk);margin:14px 10px 18px 0;border-radius:var(--bar-r)}
+.gstage .rail>i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--rail-fill);transition:width .3s;border-radius:var(--bar-r)}
+.gstage .nodes{position:absolute;top:0;right:0;bottom:0;left:0}
+.gstage .node{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;display:grid;place-items:center;font-size:10px;font-weight:800;font-family:var(--num);
+  background:var(--node-bg);color:var(--node-fg);border:var(--node-bd);border-radius:var(--node-r)}
+.gstage .node.got{background:var(--node-got-bg);color:var(--node-got-fg)}
+.gstage .node .st{position:absolute;top:21px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.5px;white-space:nowrap;color:var(--star-off)}
+.gstage .node.got .st{color:var(--gold)}
+
+.gstage .settle{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:var(--scrim);z-index:6;backdrop-filter:none}
+.gstage .settle .card2{width:min(90%,410px);padding:22px 22px 18px;text-align:center;animation:tg-tin2 .4s cubic-bezier(.2,1.4,.4,1)}
+.gstage .settle h4{margin:0 0 4px;font-family:var(--title);font-size:24px;font-weight:700;color:var(--p-fg)}
+.gstage .settle .sub2{font-size:12.5px;color:var(--p-fg2);font-weight:600}
+.gstage .settle .frame.gold{color:#c58b00}.gstage .settle .frame.silver{color:#7d8796}.gstage .settle .frame.bronze{color:#b4642c}
+.gstage .settle .big{font-size:20px;letter-spacing:1px;margin:10px 0 6px;color:var(--gold);white-space:nowrap}
+.gstage .settle .big .off{color:var(--star-off)}
+.gstage .settle .row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 4px;font-size:11.5px;font-weight:600;color:var(--p-fg2)}
+.gstage .settle .row div{padding:8px 4px;background:var(--sunk);border-radius:var(--tile-r)}
+.gstage .settle .row b{display:block;font-family:var(--num);font-size:19px;color:var(--p-fg);font-weight:800;margin-top:2px}
+.gstage .settle .badges{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:12px 0 14px}
+.gstage .settle .badge{font-size:12px;font-weight:700;padding:4px 11px;background:var(--chip-on-bg);color:var(--chip-on-fg);border-radius:var(--chip-r)}
+.gstage .gbtn{border:0;padding:9px 30px;font-size:14px;font-weight:700;cursor:pointer;background:var(--btn-bg);color:var(--btn-fg)!important;border-radius:var(--chip-r)}
+
+.gstage .loading{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-content:center;justify-items:center;gap:12px;color:rgba(255,255,255,.7);font-size:12.5px;background:#000;z-index:7}
+.gstage .spin{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#fff;animation:tg-spin .8s linear infinite}
+@keyframes tg-spin{to{transform:rotate(360deg)}}
+.gstage .fl{font-family:var(--title);font-weight:800}
+
+/* ---------- 1. 卡通贴纸：奶油色底 + 深紫粗描边 + 硬投影，和 Muse 美术同一路 ---------- */
+.gstage[data-skin=sticker]{--ink:#2a2140;--fg1:#2a2140;--p-bg:#fff8ea;--p-fg:#2a2140;--p-fg2:#6f6283;--p-bd:2.5px solid #2a2140;--p-r:16px;--p-sh:0 4px 0 #2a2140;
+  --chip-r:12px;--chip-on-bg:#ffcf3f;--chip-on-fg:#2a2140;--sunk:#f1e6d1;--bar-r:8px;--rail-h:12px;--rail-fill:repeating-linear-gradient(-45deg,#ffcf3f 0 8px,#ffbe1a 8px 16px);
+  --ring-w:5px;--ring-trk:#efe3cc;--ring-cap:round;--st-norm:#3d8bff;--st-ok:#22b26b;--st-warn:#ff9f1c;--st-bad:#ff5a5f;--tick:#2a2140;--gold:#ffb400;--star-off:#d9ccb4;
+  --node-bg:#fff8ea;--node-fg:#2a2140;--node-bd:2.5px solid #2a2140;--node-r:50%;--node-got-bg:#ffcf3f;--node-got-fg:#2a2140;--tile-r:12px;--btn-bg:#ffcf3f;--btn-fg:#2a2140;--scrim:rgba(42,33,64,.35);
+  --num:"TQ Lilita",var(--cn);--title:"TQ HuangYou",var(--cn);
+  --ol:2.5px 0 0 var(--ink),-2.5px 0 0 var(--ink),0 2.5px 0 var(--ink),0 -2.5px 0 var(--ink),1.8px 1.8px 0 var(--ink),-1.8px 1.8px 0 var(--ink),1.8px -1.8px 0 var(--ink),-1.8px -1.8px 0 var(--ink)}
+.gstage[data-skin=sticker] .ibtn{border-radius:50%}
+.gstage[data-skin=sticker] .ibtn:active,.gstage[data-skin=sticker] .gbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #2a2140}
+.gstage[data-skin=sticker] .ibtn.on{background:#ffcf3f}
+.gstage[data-skin=sticker] .gchip.on{box-shadow:0 0 0 2px #2a2140 inset}
+.gstage[data-skin=sticker] .pseg button.on{box-shadow:0 0 0 2px #2a2140 inset}
+.gstage[data-skin=sticker] .gbar,.gstage[data-skin=sticker] .toast{border-radius:999px}
+.gstage[data-skin=sticker] .gbar i,.gstage[data-skin=sticker] .rail{box-shadow:0 0 0 2px #2a2140}
+.gstage[data-skin=sticker] .rail>i{box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
+.gstage[data-skin=sticker] .dock{border-radius:22px}
+.gstage[data-skin=sticker] .gauge b{font-weight:900;font-size:14px}
+.gstage[data-skin=sticker] .tprog{font-weight:900}
+.gstage[data-skin=sticker] .node.got{box-shadow:0 2px 0 #2a2140}
+.gstage[data-skin=sticker] .banner{font-size:38px;color:#ffd84a;letter-spacing:1px;text-shadow:var(--ol),0 6px 0 var(--ink)}
+.gstage[data-skin=sticker] .banner.bad{color:#ff8a80}
+.gstage[data-skin=sticker] .combo b{font-size:50px;font-weight:900;color:#fff;text-shadow:var(--ol),0 5px 0 var(--ink)}
+.gstage[data-skin=sticker] .combo.t1 b{color:#ffe066}.gstage[data-skin=sticker] .combo.t2 b{color:#ffad4d}.gstage[data-skin=sticker] .combo.t3 b{color:#ff7eb3}
+.gstage[data-skin=sticker] .combo span{font-family:var(--title);font-size:15px;color:#2a2140;background:#fff8ea;border:2.5px solid #2a2140;border-radius:10px;padding:3px 8px;transform:rotate(-6deg);box-shadow:0 3px 0 #2a2140}
+.gstage[data-skin=sticker] .fl{font-size:20px;color:#fff;text-shadow:var(--ol),0 3px 0 var(--ink)}
+.gstage[data-skin=sticker] .fl.big{font-size:30px;color:#ffd84a}
+.gstage[data-skin=sticker] .fl.good{color:#7dffb0}.gstage[data-skin=sticker] .fl.bad{color:#ff9a8f}
+.gstage[data-skin=sticker] .settle .card2{border-radius:26px;border-width:3px;box-shadow:0 7px 0 #2a2140}
+.gstage[data-skin=sticker] .settle h4{font-size:30px;color:#2a2140}
+.gstage[data-skin=sticker] .settle .row div{border:2px solid #2a2140}
+.gstage[data-skin=sticker] .settle .badge{border:2px solid #2a2140}
+.gstage[data-skin=sticker] .gbtn{border:2.5px solid #2a2140;box-shadow:0 4px 0 #2a2140;font-size:15px}
+.gstage[data-skin=sticker] .settle .big{font-size:22px;text-shadow:0 2px 0 #2a2140}
+.gstage[data-skin=sticker] .settle .big .off{text-shadow:none}
+
+/* ---------- 2. 电竞 HUD：深色实底 + 切角 + 窄体数字 + 荧光绿 ---------- */
+.gstage[data-skin=hud]{--fg1:#e9edf5;--p-bg:rgba(9,11,17,.88);--p-fg:#f2f5fb;--p-fg2:#8d96aa;--p-bd:1px solid rgba(198,255,61,.22);--p-r:3px;--p-sh:0 6px 24px rgba(0,0,0,.35);
+  --chip-r:2px;--chip-on-bg:#c6ff3d;--chip-on-fg:#0b0d12;--sunk:rgba(255,255,255,.08);--bar-r:0;--rail-h:6px;--rail-fill:linear-gradient(90deg,#7fd41a,#c6ff3d);
+  --ring-w:3px;--ring-trk:rgba(255,255,255,.12);--ring-cap:butt;--st-norm:#e9edf5;--st-ok:#c6ff3d;--st-warn:#ffc43d;--st-bad:#ff4d5e;--tick:#ffc43d;--gold:#ffc43d;--star-off:#3a4152;
+  --node-bg:#0b0d12;--node-fg:#8d96aa;--node-bd:1px solid rgba(255,255,255,.3);--node-r:2px;--node-got-bg:#c6ff3d;--node-got-fg:#0b0d12;--tile-r:2px;--btn-bg:#c6ff3d;--btn-fg:#0b0d12;--scrim:rgba(0,0,0,.45);
+  --cn:"TQ Smiley","TQ Noto","PingFang SC","Microsoft YaHei",sans-serif;--num:"TQ Orbitron",var(--cn);--title:"TQ Smiley",var(--cn)}
+.gstage[data-skin=hud] .pnl{clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.gstage[data-skin=hud] .gpop{clip-path:none}
+.gstage[data-skin=hud] .pnl::before{content:"";position:absolute;left:0;top:0;width:22px;height:2px;background:#c6ff3d}
+.gstage[data-skin=hud] .gchip{letter-spacing:.5px}
+.gstage[data-skin=hud] .gauge b{font-size:19px;font-weight:700;letter-spacing:-.5px}
+.gstage[data-skin=hud] .gauge .trk{stroke-dasharray:2.2 2.776}
+.gstage[data-skin=hud] .tprog{font-size:16px}
+.gstage[data-skin=hud] .rail{background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 calc(25% - 3px),transparent calc(25% - 3px) 25%)}
+.gstage[data-skin=hud] .rail>i{box-shadow:0 0 12px rgba(198,255,61,.55)}
+.gstage[data-skin=hud] .node{transform:rotate(45deg);width:14px;height:14px;margin:-7px 0 0 -7px;font-size:0}
+.gstage[data-skin=hud] .node .st{transform:translateX(-50%) rotate(-45deg);top:13px;left:110%;font-size:10px}
+.gstage[data-skin=hud] .node.got{box-shadow:0 0 10px rgba(198,255,61,.7)}
+.gstage[data-skin=hud] .banner{font-family:var(--title);font-weight:400;font-size:30px;color:#fff;letter-spacing:2px;padding:6px 26px;
+  background:linear-gradient(90deg,transparent,rgba(9,11,17,.85) 15%,rgba(9,11,17,.85) 85%,transparent);border-top:2px solid #c6ff3d;border-bottom:2px solid #c6ff3d;text-shadow:0 0 14px rgba(198,255,61,.5)}
+.gstage[data-skin=hud] .banner.bad{border-color:#ff4d5e;text-shadow:0 0 14px rgba(255,77,94,.6)}
+.gstage[data-skin=hud] .combo{flex-direction:column;align-items:flex-end;gap:0}
+.gstage[data-skin=hud] .combo b{font-size:50px;font-weight:900;color:#fff;text-shadow:0 0 18px rgba(0,0,0,.6)}
+.gstage[data-skin=hud] .combo.t1 b{color:#c6ff3d}.gstage[data-skin=hud] .combo.t2 b{color:#ffc43d}.gstage[data-skin=hud] .combo.t3 b{color:#ff4d9a}
+.gstage[data-skin=hud] .combo span{font-size:12px;font-weight:700;color:#0b0d12;background:#c6ff3d;padding:2px 8px;letter-spacing:2px}
+.gstage[data-skin=hud] .fl{font-family:var(--num);font-weight:900;font-size:20px;color:#fff;text-shadow:0 0 2px #000,0 2px 6px rgba(0,0,0,.8)}
+.gstage[data-skin=hud] .fl.big{font-size:28px;color:#ffc43d}.gstage[data-skin=hud] .fl.good{color:#c6ff3d}.gstage[data-skin=hud] .fl.bad{color:#ff6b7a}
+.gstage[data-skin=hud] .settle h4{font-weight:400;letter-spacing:2px}
+.gstage[data-skin=hud] .settle .card2{border-top:2px solid #c6ff3d}
+.gstage[data-skin=hud] .settle .row b{font-size:20px;font-weight:900}
+.gstage[data-skin=hud] .settle .frame.gold{color:#ffc43d}.gstage[data-skin=hud] .settle .frame.silver{color:#cfd6e2}.gstage[data-skin=hud] .settle .frame.bronze{color:#e39a63}
+
+/* ---------- 3. 极简白：白色实底卡片 + 深色字，最清楚 ---------- */
+
+/* ---------- 4. 深色玻璃：加深底色保证白字清楚，特效版里由显卡算折射 ---------- */
+
+/* ---------- 5. 像素街机：方块边框 + 像素数字，复古游戏机 ---------- */
+.gstage[data-skin=pixel]{--fg1:#fff;--px:#f4f4f4;--p-bg:#20203a;--p-fg:#fff;--p-fg2:#a9a9d0;--p-bd:0;--p-r:0;
+  --p-sh:0 -4px 0 var(--px),0 4px 0 var(--px),-4px 0 0 var(--px),4px 0 0 var(--px),0 8px 0 rgba(0,0,0,.45),4px 4px 0 rgba(0,0,0,.45),-4px 4px 0 rgba(0,0,0,.45);
+  --chip-r:0;--chip-on-bg:#ffd23f;--chip-on-fg:#20203a;--sunk:#12122a;--bar-r:0;--rail-h:12px;--rail-fill:repeating-linear-gradient(90deg,#4ade80 0 10px,#22c55e 10px 12px);
+  --ring-w:4px;--ring-trk:#12122a;--ring-cap:butt;--st-norm:#5ec8ff;--st-ok:#4ade80;--st-warn:#ffd23f;--st-bad:#ff4f79;--tick:#ffd23f;--gold:#ffd23f;--star-off:#4a4a72;
+  --node-bg:#12122a;--node-fg:#a9a9d0;--node-bd:3px solid #f4f4f4;--node-r:0;--node-got-bg:#ffd23f;--node-got-fg:#20203a;--tile-r:0;--btn-bg:#ffd23f;--btn-fg:#20203a;--scrim:rgba(10,10,30,.5);
+  --cn:"TQ Fusion","Microsoft YaHei",sans-serif;--num:var(--cn);--title:var(--cn)}
+.gstage[data-skin=pixel] .pnl{margin:4px}
+.gstage[data-skin=pixel] .ov-top{top:14px;left:14px;right:14px}
+.gstage[data-skin=pixel] .gbar{left:16px;top:70px}
+.gstage[data-skin=pixel] .gauge svg{display:none}
+.gstage[data-skin=pixel] .gauge{width:74px}
+.gstage[data-skin=pixel] .gauge b{position:static;height:auto;line-height:1.2;font-size:12px;font-weight:400;padding-top:4px}
+.gstage[data-skin=pixel] .gauge::after{content:"";display:block;height:8px;margin:7px 2px 0;background:linear-gradient(90deg,var(--gc,#5ec8ff) calc(var(--f,0)*100%),#12122a 0);box-shadow:0 0 0 2px #f4f4f4}
+.gstage[data-skin=pixel] .gauge[data-st=ok]{--gc:#4ade80}.gstage[data-skin=pixel] .gauge[data-st=warn]{--gc:#ffd23f}.gstage[data-skin=pixel] .gauge[data-st=bad]{--gc:#ff4f79}
+.gstage[data-skin=pixel] .gauge span{margin-top:7px;font-size:10.5px}
+.gstage[data-skin=pixel] .tprog{font-size:10px;font-weight:400}
+.gstage[data-skin=pixel] .rail{box-shadow:0 0 0 3px #f4f4f4}
+.gstage[data-skin=pixel] .gbar i{box-shadow:0 0 0 2px #f4f4f4}
+.gstage[data-skin=pixel] .gbar em{font-size:9px;font-weight:400}
+.gstage[data-skin=pixel] .node{width:16px;height:16px;margin:-8px 0 0 -8px;font-size:8px;font-weight:400}
+.gstage[data-skin=pixel] .node .st{top:17px;font-size:9px}
+.gstage[data-skin=pixel] .gchip.on,.gstage[data-skin=pixel] .pseg button.on{box-shadow:0 3px 0 #b8901a}
+.gstage[data-skin=pixel] .banner{font-family:var(--title);font-weight:400;font-size:36px;color:#ffd23f;letter-spacing:2px;text-shadow:3px 0 0 #20203a,-3px 0 0 #20203a,0 3px 0 #20203a,0 -3px 0 #20203a,6px 6px 0 #000}
+.gstage[data-skin=pixel] .banner.bad{color:#ff4f79}
+.gstage[data-skin=pixel] .combo b{font-size:36px;font-weight:400;color:#fff;text-shadow:3px 0 0 #20203a,-3px 0 0 #20203a,0 3px 0 #20203a,0 -3px 0 #20203a,5px 5px 0 #000}
+.gstage[data-skin=pixel] .combo.t1 b{color:#ffd23f}.gstage[data-skin=pixel] .combo.t2 b{color:#ff9f43}.gstage[data-skin=pixel] .combo.t3 b{color:#ff4f79}
+.gstage[data-skin=pixel] .combo span{font-weight:400;font-size:12px;color:#20203a;background:#ffd23f;padding:3px 6px;box-shadow:3px 3px 0 #000}
+.gstage[data-skin=pixel] .fl{font-family:var(--num);font-weight:400;font-size:24px;color:#fff;text-shadow:2px 0 0 #20203a,-2px 0 0 #20203a,0 2px 0 #20203a,0 -2px 0 #20203a,3px 3px 0 #000}
+.gstage[data-skin=pixel] .fl.big{font-size:36px;color:#ffd23f}.gstage[data-skin=pixel] .fl.good{color:#4ade80}.gstage[data-skin=pixel] .fl.bad{color:#ff4f79}
+.gstage[data-skin=pixel] .settle h4{font-weight:400;letter-spacing:2px;color:#ffd23f}
+.gstage[data-skin=pixel] .settle .row b{font-size:24px;font-weight:400;margin-top:4px}
+.gstage[data-skin=pixel] .settle .row div{box-shadow:0 0 0 2px #4a4a72}
+.gstage[data-skin=pixel] .gbtn{box-shadow:0 4px 0 #b8901a}
+.gstage[data-skin=pixel] .settle .frame.gold{color:#ffd23f}.gstage[data-skin=pixel] .settle .frame.silver{color:#dfe6f0}.gstage[data-skin=pixel] .settle .frame.bronze{color:#ff9f43}
+
+/* 画面窄（≤560px）时缩小仪表和底栏：老浏览器不认 @container，改由 engine.resize() 打 .narrow 类 */
+  .gstage.narrow .gauge{width:54px}.gstage.narrow .gauge svg{width:44px;height:44px}.gstage.narrow .gauge b{height:44px;line-height:44px;font-size:13px}.gstage.narrow .gauge span{display:none}
+  .gstage.narrow .dock{gap:8px;padding:8px 12px}.gstage.narrow .gchip{padding:5px 9px;font-size:12px}
+  .gstage.narrow[data-skin=pixel] .gauge b{height:auto;line-height:1.2;font-size:10px}
+@media (max-width:900px){.gstage{min-height:440px}}
+@media (prefers-reduced-motion:reduce){.gstage .spin{animation:none}}
+/* ==== 第 5 版：画面与底栏连成一体，底栏在画面下方 ==== */
+.gstage{display:flex;flex-direction:column;min-height:0;background:var(--dock-bg);border:var(--frame-bd);box-shadow:var(--frame-sh);border-radius:var(--frame-r);overflow:hidden}
+.gstage .gview{position:relative;flex:1;min-height:440px;overflow:hidden;background:#000}
+.gstage .gview::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;background:linear-gradient(to bottom,rgba(0,0,0,0),var(--dock-bg));pointer-events:none;z-index:2}
+.gstage .dock{position:relative;top:auto;right:auto;bottom:auto;left:auto;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--dock-bg);padding:4px 18px 14px;z-index:3;clip-path:none}
+.gstage .dock::before{display:none}
+.gstage .gpop{width:276px}
+
+
+
+.gstage[data-skin=sticker]{--dock-bg:#fff8ea;--frame-bd:3px solid #2a2140;--frame-sh:0 5px 0 #2a2140;--frame-r:22px}
+.gstage[data-skin=hud]{--dock-bg:#0b0d12;--frame-bd:1px solid rgba(198,255,61,.28);--frame-sh:0 10px 30px rgba(0,0,0,.3);--frame-r:6px}
+.gstage[data-skin=pixel]{--dock-bg:#20203a;--frame-bd:0;--frame-sh:0 -4px 0 #f4f4f4,0 4px 0 #f4f4f4,-4px 0 0 #f4f4f4,4px 0 0 #f4f4f4,0 10px 0 rgba(0,0,0,.35);--frame-r:0;margin:4px}
+.gstage[data-skin=hud] .dock,.gstage[data-skin=hud] .dock{border-top:0}
+
+/* ---------- 趣味轻游：和打字页同一套配色，白卡片 + 浅蓝描边 + 立体底边 ---------- */
+.gstage[data-skin=fun]{--ink:#23314d;--fg1:#23314d;--p-bg:#ffffff;--p-fg:#23314d;--p-fg2:#7083a3;--p-bd:2px solid #dbe6f5;--p-r:16px;--p-sh:0 4px 0 #d6e2f3;
+  --chip-r:11px;--chip-on-bg:#3b82f6;--chip-on-fg:#fff;--sunk:#eef4ff;--bar-r:8px;--rail-h:12px;--rail-fill:linear-gradient(90deg,#22c55e,#3b82f6);
+  --ring-w:5px;--ring-trk:#e6eefb;--ring-cap:round;--st-norm:#3b82f6;--st-ok:#16a34a;--st-warn:#f97316;--st-bad:#ef4444;--tick:#23314d;--gold:#f5b301;--star-off:#d5deec;
+  --node-bg:#fff;--node-fg:#23314d;--node-bd:2px solid #dbe6f5;--node-r:50%;--node-got-bg:#f5b301;--node-got-fg:#fff;--tile-r:12px;--btn-bg:#22c55e;--btn-fg:#fff;--scrim:rgba(35,49,77,.35);
+  --num:"TQ Fredoka",var(--cn);--title:"TQ KuaiLe",var(--cn);
+  --ol:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink),1.5px 1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px -1.5px 0 var(--ink);
+  --dock-bg:#ffffff;--frame-bd:2px solid #dbe6f5;--frame-sh:0 6px 0 #d6e2f3;--frame-r:22px}
+.gstage[data-skin=fun] .gchip.on{box-shadow:0 3px 0 #1d4ed8}
+.gstage[data-skin=fun] .gbar,.gstage[data-skin=fun] .toast{border-radius:999px}
+.gstage[data-skin=fun] .gauge b{font-weight:800;font-size:14px}
+.gstage[data-skin=fun] .node.got{box-shadow:0 2px 0 #c98f00}
+.gstage[data-skin=fun] .banner{font-size:36px;font-weight:900;color:#ffd84a;letter-spacing:1px;text-shadow:var(--ol),0 5px 0 var(--ink)}
+.gstage[data-skin=fun] .banner.bad{color:#ff8a80}
+.gstage[data-skin=fun] .combo b{font-size:46px;font-weight:900;color:#fff;text-shadow:var(--ol),0 4px 0 var(--ink)}
+.gstage[data-skin=fun] .combo.t1 b{color:#ffe066}.gstage[data-skin=fun] .combo.t2 b{color:#ffad4d}.gstage[data-skin=fun] .combo.t3 b{color:#ff7eb3}
+.gstage[data-skin=fun] .combo span{font-size:14px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff9a3c,#ff4d6d);border-radius:999px;padding:3px 10px;box-shadow:0 3px 0 #d9483f}
+.gstage[data-skin=fun] .fl{font-size:19px;color:#fff;text-shadow:var(--ol),0 3px 0 var(--ink)}
+.gstage[data-skin=fun] .fl.big{font-size:28px;color:#ffd84a}
+.gstage[data-skin=fun] .fl.good{color:#7dffb0}.gstage[data-skin=fun] .fl.bad{color:#ff9a8f}
+.gstage[data-skin=fun] .settle .card2{border-radius:24px;box-shadow:0 6px 0 #d6e2f3}
+.gstage[data-skin=fun] .settle h4{font-size:26px;font-weight:900}
+.gstage[data-skin=fun] .gbtn{box-shadow:0 4px 0 #15803d;font-size:15px;transition:transform .08s,box-shadow .08s}
+.gstage[data-skin=fun] .gbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #15803d}
+html.dark .gstage[data-skin=fun]{--p-bg:#1b2232;--p-fg:#e6ecf7;--p-fg2:#93a1bb;--p-bd:2px solid #2c3750;--p-sh:0 4px 0 #111724;--sunk:#233049;--ring-trk:#2c3750;--node-bg:#1b2232;--node-fg:#e6ecf7;--node-bd:2px solid #2c3750;--dock-bg:#1b2232;--frame-bd:2px solid #2c3750;--frame-sh:0 6px 0 #111724;--star-off:#3a4660;--tick:#e6ecf7}
+
+/* ==== 2.30.0：选游戏挪到画面外上方；画面左上角的进度条去掉（底栏已有进度）；右上角放演示和设置 ==== */
+.gstage .gtop{display:flex;align-items:center;gap:8px;padding:10px 12px 10px;background:var(--dock-bg);position:relative;z-index:3;flex:none}
+.gstage .gtop .gseg{max-width:100%}
+.gstage .gbar{display:none!important}
+.gstage .ov-top{left:auto;pointer-events:none;z-index:7}
+.gstage .ov-top>*{pointer-events:auto}
+.gstage .gtools{display:flex;gap:8px;position:relative}
+.gstage .gtools .ibtn.on{background:var(--chip-on-bg)}
+.gstage .gtools .ibtn.on svg{fill:var(--chip-on-fg);stroke:var(--chip-on-fg)}
+.gstage .gtools .ibtn.gear svg{fill:none}
+.gstage .gtools .ibtn:disabled{opacity:.45;cursor:not-allowed}
+.gstage .gpop .pseg{flex-wrap:wrap;justify-content:flex-end}
+.gstage .gpop .prow.col{flex-direction:column;align-items:stretch}
+.gstage .gpop .prow.col .pseg{justify-content:flex-start}
+.gstage .gpop .ptitle{font-weight:800;font-size:13px;color:var(--p-fg)}
+/* 结算框不透明：老规则用的是 demo 页面的 --panel 变量，挪进正式页后没有它，背景就成了透明。
+   这里统一用各风格自己的面板色，半透明的风格（深色玻璃、电竞 HUD）给一个实心版 */
+.gstage .settle .card2{background:var(--settle-bg,var(--p-bg));color:var(--p-fg)}
+.gstage[data-skin=hud]{--settle-bg:#0b0d14}
+
+/* 2.30.0 字体：每个风格用自己的开源字体（src/typingGame/fonts，随网站发布、不连外网）。
+   只有一种粗细的字体（快乐体、黄油体、Lilita One、缝合像素、得意黑）一律用 400，免得浏览器自己加粗变糊。 */
+.gstage[data-skin=fun] .banner,.gstage[data-skin=fun] .settle h4,.gstage[data-skin=fun] .toast b,.gstage[data-skin=fun] .fl{font-weight:400}
+.gstage[data-skin=sticker]{font-weight:700}
+.gstage[data-skin=sticker] .banner,.gstage[data-skin=sticker] .settle h4,.gstage[data-skin=sticker] .toast b,.gstage[data-skin=sticker] .fl,.gstage[data-skin=sticker] .combo span,
+.gstage[data-skin=sticker] .combo b,.gstage[data-skin=sticker] .gauge b,.gstage[data-skin=sticker] .gauge span i,.gstage[data-skin=sticker] .tprog,.gstage[data-skin=sticker] .node,
+.gstage[data-skin=sticker] .settle .row b,.gstage[data-skin=sticker] .gbar em,.gstage[data-skin=sticker] .toast span:last-child{font-weight:400}
+.gstage[data-skin=hud],.gstage[data-skin=hud] *{font-style:normal}
+.gstage[data-skin=hud] .banner,.gstage[data-skin=hud] .settle h4,.gstage[data-skin=hud] .toast b{font-weight:400}
+.gstage[data-skin=hud] .gauge b{font-size:15px;letter-spacing:0}
+/* 缝合像素是 12px 点阵字，字号用 12 的整数倍最清楚；整套不加粗 */
+.gstage[data-skin=pixel],.gstage[data-skin=pixel] *{font-weight:400!important}
+.gstage[data-skin=pixel]{font-size:12px;-webkit-font-smoothing:none}
+.gstage[data-skin=pixel] .gauge b,.gstage[data-skin=pixel] .tprog,.gstage[data-skin=pixel] .toast b,.gstage[data-skin=pixel] .toast span:last-child{font-size:12px;letter-spacing:0}
+.gstage[data-skin=pixel] .node,.gstage[data-skin=pixel] .node .st{font-size:12px}
+.gstage[data-skin=pixel] .settle h4{font-size:24px}
