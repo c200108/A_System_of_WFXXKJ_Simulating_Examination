@@ -4,7 +4,7 @@
 本来也不在 config.yaml 中）。学生答题页也要读，所以不要求登录。
 """
 
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -25,14 +25,19 @@ router = APIRouter(prefix="/api/config", tags=["配置"])
 # 主题本身（颜色、圆角）都在前端 frontend/src/theme.js，这里只存选了哪个。
 THEMES = ("default", "ant", "primer", "naive", "indigo", "warm", "contrast")
 FONTS = ("normal", "large", "larger", "huge")
-UI_DEFAULT = {"theme": "default", "font": "large"}
+# 全站字体（2.30.0）：中文、英文分开选。字体文件打包在 frontend/public/fonts/<id>/，
+# 列表和 frontend/src/theme.js 的 ZH_FONTS / EN_FONTS 保持一致。英文默认 Times New Roman。
+FONTS_ZH = ("system", "noto-sans-sc", "noto-serif-sc", "lxgw-wenkai", "zcool-xiaowei", "zcool-kuaile", "smiley-sans")
+FONTS_EN = ("times", "follow", "arial", "inter", "roboto", "lexend", "comic-neue", "source-serif-4", "merriweather")
+UI_DEFAULT = {"theme": "default", "font": "large", "font_zh": "system", "font_en": "times"}
+UI_CHOICES = {"theme": THEMES, "font": FONTS, "font_zh": FONTS_ZH, "font_en": FONTS_EN}
 
 
 def ui_settings(db: Session) -> dict:
     out = dict(UI_DEFAULT)
-    for key in ("theme", "font"):
+    for key, choices in UI_CHOICES.items():
         row = db.get(AppMeta, f"ui_{key}")
-        if row and row.value in (THEMES if key == "theme" else FONTS):
+        if row and row.value in choices:
             out[key] = row.value
     return out
 
@@ -40,11 +45,16 @@ def ui_settings(db: Session) -> dict:
 class UiIn(BaseModel):
     theme: Literal[THEMES]  # type: ignore[valid-type]
     font: Literal[FONTS]  # type: ignore[valid-type]
+    # 老版本教师端 APP 只传主题和字号：不传就保持原来的字体不动
+    font_zh: Optional[Literal[FONTS_ZH]] = None  # type: ignore[valid-type]
+    font_en: Optional[Literal[FONTS_EN]] = None  # type: ignore[valid-type]
 
 
-@router.put("/ui", summary="改全站界面主题、字号（系统管理员）")
+@router.put("/ui", summary="改全站界面主题、字号、中英文字体（系统管理员）")
 def set_ui(body: UiIn, _: User = Depends(require_root), db: Session = Depends(get_db)):
-    for key, value in (("theme", body.theme), ("font", body.font)):
+    for key, value in body.model_dump().items():
+        if value is None:
+            continue
         row = db.get(AppMeta, f"ui_{key}")
         if row:
             row.value = value
@@ -65,7 +75,7 @@ def set_ui(body: UiIn, _: User = Depends(require_root), db: Session = Depends(ge
 @router.get("", summary="前端要用的配置（公开，不含任何密钥）")
 def get_config(db: Session = Depends(get_db)):
     return {
-        # 全站界面主题、字号（2.22.0）
+        # 全站界面主题、字号（2.22.0）、中英文字体（2.30.0）
         "ui": ui_settings(db),
         "school": site.school.name,
         # 平台名称等门面文案，改 config.yaml 重启后端即生效，前端不用重新构建

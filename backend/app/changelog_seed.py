@@ -49,6 +49,13 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "2.30.1",
+        date(2026, 11, 30),
+        [
+            ("Added", "全站字体可选，中文、英文分开选：系统管理员在「我的账号 → 数据备份与系统更新」的「全站字体」里点选，学生平台、教师后台、APP 内嵌页一起换。中文 7 款（系统默认、思源黑体、思源宋体、霞鹜文楷、站酷小薇、站酷快乐体、得意黑），英文 9 款（Times New Roman、跟中文一样、Arial、Inter、Roboto、Lexend、Comic Neue、Source Serif 4、Merriweather），英文默认 Times New Roman。字体都是开源字体，打包在平台里不用联网，中文按字切块、只下载页面用到的部分。自己定了字体的地方（打字小游戏、代码框、试卷标题）不受影响。"),
+        ],
+    ),
+    (
         "2.30.0",
         date(2026, 11, 30),
         [
