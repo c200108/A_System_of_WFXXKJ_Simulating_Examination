@@ -117,15 +117,51 @@ export function createTypingFx() {
     samples.value = []
   }
 
-  /** 成绩卡上的速度曲线：返回 svg 用的折线点和目标线位置 */
-  function chart(final, w = 460, h = 110) {
-    const pts = [...samples.value]
-    if (final != null) pts.push(final)
-    if (pts.length < 2) return null
-    const max = Math.max(10, ...pts) * 1.15
-    const xy = pts.map((p, i) => [16 + (i * (w - 32)) / (pts.length - 1), h - 14 - (p / max) * (h - 30)])
-    const line = xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')
-    return { w, h, line, area: `16,${h - 14} ${line} ${w - 16},${h - 14}` }
+  /**
+   * 成绩卡上的速度曲线。samples 由页面每 2 秒记一次 { t: 第几秒, c: 已打对几个字 }。
+   * 曲线画的是瞬时速度：每个点取它前 6 秒里打对的字折成字/分（窗口太短会一跳一跳，太长就成了平均速度）。
+   * final 是交卷那一刻 { avg: 成绩卡上的速度, t: 用时秒, c: 打对字数 }，补上最后不满 2 秒的那一截，平均速度画成虚线。
+   * 坐标都按 0~100 的百分比给：折线用拉伸的 svg 画，文字和圆点用 HTML 盖在上面，卡片多宽字都不会被压扁。
+   */
+  function chart(final = {}) {
+    const raw = [{ t: 0, c: 0 }, ...samples.value]
+    const last = raw[raw.length - 1]
+    if (final.t != null && final.c >= last.c && final.t > last.t + 0.5) raw.push({ t: final.t, c: final.c })
+    if (raw.length < 3) return null
+    const WIN = 6
+    const pts = []
+    for (let i = 1; i < raw.length; i++) {
+      const p = raw[i]
+      let j = i - 1
+      while (j > 0 && p.t - raw[j].t < WIN) j--
+      const dt = p.t - raw[j].t
+      pts.push({ t: p.t, v: dt > 0 ? Math.max(0, Math.round(((p.c - raw[j].c) / dt) * 60)) : 0 })
+    }
+    const T = Math.max(pts[pts.length - 1].t, 1)
+    const avg = Math.max(0, Math.round(final.avg || 0))
+    let peak = pts[0]
+    for (const p of pts) if (p.v > peak.v) peak = p
+    // 纵轴取整：最多 4 格，顶上留一点给「最高」的字
+    const want = Math.max(10, peak.v, avg) * 1.18
+    const step = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 250, 300, 400, 500].find(s => want / s <= 4) || 1000
+    const top = Math.ceil(want / step) * step
+    const X = t => (t / T) * 100
+    const Y = v => 100 - (v / top) * 100
+    const f = n => n.toFixed(2)
+    const line = pts.map(p => `${f(X(p.t))},${f(Y(p.v))}`).join(' ')
+    const x0 = f(X(pts[0].t))
+    const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+    const yTicks = []
+    for (let v = 0; v <= top + 1e-6; v += step) yTicks.push({ v, y: Y(v) })
+    const px = X(peak.t)
+    return {
+      line,
+      area: `${x0},100 ${line} 100,100`,
+      peak: { v: peak.v, x: px, y: Y(peak.v), at: mmss(peak.t), side: px > 78 ? 'r' : px < 22 ? 'l' : 'c' },
+      avg: avg ? { v: avg, y: Y(avg), side: px > 60 ? 'l' : 'r' } : null,
+      yTicks,
+      xTicks: [0, T / 2, T].map(t => ({ x: X(t), label: mmss(t) }))
+    }
   }
 
   /** 撒彩带：一块临时 canvas，播完就拿掉 */

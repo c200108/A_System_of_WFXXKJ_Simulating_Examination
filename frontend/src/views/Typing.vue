@@ -427,14 +427,14 @@ const nextKey = computed(() =>
   mode.value === 'english' && running.value ? (target.value[typed.value.length] || '').toLowerCase() : ''
 )
 const chart = computed(() =>
-  result.value && mode.value !== 'keyboard' && fx.samples.value.length >= 2 ? fx.chart(result.value.speed) : null
+  result.value && mode.value !== 'keyboard' && fx.samples.value.length >= 2 ? fx.chart({ avg: result.value.speed, t: result.value.duration, c: correctCount.value }) : null
 )
 
-// 每两秒记一次实时速度，画成绩卡上的曲线
+// 每两秒记一次打对的字数，成绩卡上的曲线按它算瞬时速度
 watch(
   () => Math.floor(elapsed.value / 2),
   n => {
-    if (running.value && n > 0 && mode.value !== 'keyboard') fx.samples.value.push(liveSpeed.value)
+    if (running.value && n > 0 && mode.value !== 'keyboard') fx.samples.value.push({ t: elapsed.value, c: correctCount.value })
   }
 )
 // 多打了一个字：音效、连击；当前字滚到看得见的地方

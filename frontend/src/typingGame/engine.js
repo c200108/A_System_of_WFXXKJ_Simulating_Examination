@@ -1,5 +1,5 @@
 /**
- * 打字闯关游戏引擎（2.30.0）：拼画、登山、赛车、打魔王四个游戏。
+ * 打字闯关游戏引擎（2.30.0）：拼图、登山、赛车、打魔王四个游戏。
  *
  * 只读打字页给它的数（原文、已输入内容、难度、限时、目标速度），自己算连击、过关星级、画面，
  * 不碰计分 —— 成绩还是服务端算。游戏画面的结构在 components/typing/TqGame.vue，样式在 typingGame/game.css，
@@ -74,7 +74,7 @@ function syncChips(){
   if(!list.find(g=>g.id===S.gameId))S.gameId=list[0]?.id;
   $('gchips').innerHTML=list.map(g=>`<button type="button" class="gchip ${g.id===S.gameId?'on':''}" data-id="${g.id}" ${S.running?'disabled':''}>${esc(g.name)}</button>`).join('');
 }
-$('gchips').onclick=e=>{const b=e.target.closest('.gchip');if(!b||S.running)return;S.gameId=b.dataset.id;const g=cfg.games.find(x=>String(x.id)===S.gameId);if(g)S.gameId=g.id;syncChips();$('settle').hidden=true;resetGame();opts.onPick?.(S.gameId)};
+$('gchips').onclick=e=>{const b=e.target.closest('.gchip');if(!b||S.running)return;S.gameId=b.dataset.id;const g=cfg.games.find(x=>String(x.id)===S.gameId);if(g)S.gameId=g.id;syncChips();hideSettle();resetGame();opts.onPick?.(S.gameId)};
 function curGameCfg(){return cfg.games.find(x=>x.id===S.gameId)||cfg.games[0]||{tpl:'pixel',pic:'random'}}
 function game(){return GAMES[curGameCfg()?.tpl]||GAMES.pixel}
 function resetGame(keepPic){
@@ -139,9 +139,15 @@ function showSettle(s,win){
     <div class="big">${'★'.repeat(total)}<span class="off">${'★'.repeat(12-total)}</span></div>
     <div class="row"><div>速度<b>${Math.round(s.speed)}</b></div><div>正确率<b>${Math.round(s.acc*100)}%</b></div><div>最长连击<b>${S.maxCombo}</b></div><div>到达<b>${win?'终点':'第'+Math.min(4,S.seg+1)+'关'}</b></div></div>
     ${badges.length?`<div class="badges">${badges.map(b=>`<span class="badge">${b}</span>`).join('')}</div>`:'<div style="height:8px"></div>'}
-    <button class="gbtn" data-tg="settleClose">好的</button></div>`;
-  $('settle').hidden=false;$('settleClose').onclick=()=>$('settle').hidden=true;
+    <button class="gbtn" data-tg="settleClose">好的</button><div class="peektip">点画面空白处收起，看完整画面</div></div><div class="pnl peekhint">点画面显示成绩</div>`;
+  const el=$('settle');el.classList.remove('peek');el.hidden=false;settled=true;
+  // 「好的」只是先把成绩框收起来，点画面还能再叫出来
+  $('settleClose').onclick=e=>{e.stopPropagation();el.classList.add('peek')};
 }
+// 结束后点画面：收起 / 再显示成绩框，方便看完整的最终画面（右上角按钮、成绩框本身不算）
+let settled=false;
+function hideSettle(){settled=false;const el=$('settle');el.hidden=true;el.classList.remove('peek')}
+$('gwrap').addEventListener('click',e=>{if(!settled||S.running||e.target.closest('.card2,.ov-top'))return;$('settle').classList.toggle('peek')});
 
 /* ================= 素材 ================= */
 const IMG={};
@@ -164,7 +170,7 @@ function genTextures(){
   IMG.streak=mk(128,4,(x)=>{const g=x.createLinearGradient(0,0,128,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.85,'rgba(255,255,255,.9)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,4)});
   IMG.ink=mk(96,96,(x)=>{x.fillStyle='rgba(30,22,40,.92)';for(let i=0;i<14;i++){x.beginPath();x.arc(48+(Math.random()-.5)*44,48+(Math.random()-.5)*44,8+Math.random()*18,0,7);x.fill()}});
 }
-// 按游戏分组按需下载：打开哪个游戏才下它的图（拼画只下这一局抽中的那张），不再一次下全部
+// 按游戏分组按需下载：打开哪个游戏才下它的图（拼图只下这一局抽中的那张），不再一次下全部
 const COMMON_ASSETS=['prop-sparkle','prop-dust','kart-smoke'];
 const GAME_ASSETS={
   climb:['bg-mountain','hiker-stand','hiker-walk1','hiker-walk2','hiker-slip','hiker-climb','hiker-cheer','prop-tent','prop-tent-lit','prop-flag','prop-star','prop-star-gray'],
@@ -191,7 +197,7 @@ const CAM={z:1,tz:1,punch:0,fx:0,fy:0,tfx:0,tfy:0,sx:0,sy:0};
 function camReset(){Object.assign(CAM,{z:1,tz:1,punch:0,fx:W/2,fy:H/2,tfx:W/2,tfy:H/2,sx:0,sy:0})}
 function camUpdate(dt){CAM.punch*=Math.pow(.004,dt);CAM.z+=(CAM.tz-CAM.z)*Math.min(1,dt*3);CAM.fx+=(CAM.tfx-CAM.fx)*Math.min(1,dt*6);CAM.fy+=(CAM.tfy-CAM.fy)*Math.min(1,dt*6);
   const k=FX.shake;CAM.sx=k?(Math.random()-.5)*k:0;CAM.sy=k?(Math.random()-.5)*k:0}
-// 铺满画面的游戏（拼画）：画面边缘不能露黑，所以震屏时同时略微放大，保证看到的范围始终在画面里
+// 铺满画面的游戏（拼图）：画面边缘不能露黑，所以震屏时同时略微放大，保证看到的范围始终在画面里
 function camView(){let z=Math.max(1,CAM.z*(1+CAM.punch));const cx=clamp(CAM.fx,0,W),cy=clamp(CAM.fy,0,H);
   if(game().fill){const a=Math.abs(CAM.sx),b=Math.abs(CAM.sy);z=Math.max(z,1+Math.max(a/Math.max(cx,1),a/Math.max(W-cx,1),b/Math.max(cy,1),b/Math.max(H-cy,1)))}
   return{z,cx,cy,sx:CAM.sx,sy:CAM.sy}}
@@ -351,7 +357,7 @@ function cover(img,x,y,w,h,cx=.5,cy=.5,zoom=1){const iw=img.naturalWidth,ih=img.
 /* 以脚底中心为锚点画角色：sq 挤压拉伸（正 = 压扁），lean 倾斜，wob 果冻 */
 function spr(im,cx,by,h,o={}){if(!im)return 0;const sq=o.sq||0,hh=h*(1-sq),w=h*im.naturalWidth/im.naturalHeight*(1+sq*.9);R.img(im,cx-w/2,by-hh,w,hh,o);return w}
 
-/* ================= 游戏一：打字拼画 ================= */
+/* ================= 游戏一：打字拼图 ================= */
 const pixel={COLS:32,ROWS:24,fill:true,
   reset(){
     const c=curGameCfg();let key=this.forceKey||c.pic||'random';if(key==='random')key=['forest','sea','space'][Math.random()*3|0];
@@ -641,7 +647,7 @@ function prepare(o){if(S.running)return;setOpts(o);renderDock()}
 function start(o){
   setOpts(o);
   Object.assign(S,{target:o.target||'',typed:'',running:true,ended:false,start:performance.now(),elapsed:0,combo:0,maxCombo:0,recent:[],missAt:new Set(),seg:0,segStart:{t:0,typed:0,correct:0},stars:[],segStats:[],hits:0,misses:0});
-  $('settle').hidden=true;syncChips();resetGame('start');renderStars();renderDock();banner('出发！');
+  hideSettle();syncChips();resetGame('start');renderStars();renderDock();banner('出发！');
 }
 function input(v){
   if(!S.running)return;
@@ -668,7 +674,7 @@ function end(){
   return {stars:S.stars.reduce((a,b)=>a+b,0),maxCombo:S.maxCombo};
 }
 function abort(){if(!S.running)return;S.running=false;S.ended=false;syncChips();resetGame();renderDock()}
-function setGames(list,id){cfg.games=(list||[]).slice();if(id!=null)S.gameId=id;syncChips();if(!S.running){$('settle').hidden=true;resetGame()}}
+function setGames(list,id){cfg.games=(list||[]).slice();if(id!=null)S.gameId=id;syncChips();if(!S.running){hideSettle();resetGame()}}
 function destroy(){alive=false;try{R.dispose?.()}catch{}}
 
 useRenderer(quality==='2d'?'2d':(quality==='gl'||canGL())?'gl':'2d',quality==='auto'&&!canGL()?'浏览器不支持':'');
