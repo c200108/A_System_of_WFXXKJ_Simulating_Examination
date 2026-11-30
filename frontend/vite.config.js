@@ -8,6 +8,10 @@ const target = process.env.VITE_API_TARGET || 'http://127.0.0.1:8000'
 export default defineConfig({
   plugins: [vue()],
   build: {
+    // 机房 Win7 上是 360、老版 Chrome（109 及以下，有的才 7x）：脚本和样式都按 Chrome 70 降级，
+    // 新语法（?. ?? 等）和新 CSS 写法（inset 等）由打包工具自动改成老浏览器认得的写法
+    target: ['chrome70', 'edge79', 'firefox68', 'safari12'],
+    cssTarget: ['chrome70', 'edge79', 'firefox68', 'safari12'],
     // 机房里五十台机器同时开考，首屏体积就是五十份流量。把第三方库拆出来
     // 单独成块：它们的内容几乎不变，浏览器缓存一次能用很久，
     // 以后改业务代码只会让业务那一块的指纹变，库那几块继续命中缓存。

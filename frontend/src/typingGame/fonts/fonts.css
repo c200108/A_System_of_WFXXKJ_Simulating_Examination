@@ -1,0 +1,21 @@
+/* 打字小游戏字体：由 scripts/build_game_fonts.py 生成，请勿手改。
+   全部为开源字体（SIL OFL 1.1），只保留游戏界面用到的字，授权文件见 licenses/。
+   字体只在用到它的界面风格出现时才下载；缺字时自动落到系统字体。 */
+/* 思源黑体 Noto Sans SC */
+@font-face{font-family:'TQ Noto';font-style:normal;font-weight:500;font-display:swap;src:url(./noto-sans-sc-500.woff2) format('woff2')}
+/* 思源黑体 Noto Sans SC */
+@font-face{font-family:'TQ Noto';font-style:normal;font-weight:700;font-display:swap;src:url(./noto-sans-sc-700.woff2) format('woff2')}
+/* 站酷快乐体 ZCOOL KuaiLe */
+@font-face{font-family:'TQ KuaiLe';font-style:normal;font-weight:400;font-display:swap;src:url(./zcool-kuaile.woff2) format('woff2')}
+/* 站酷庆科黄油体 ZCOOL QingKe HuangYou */
+@font-face{font-family:'TQ HuangYou';font-style:normal;font-weight:400;font-display:swap;src:url(./zcool-qingke-huangyou.woff2) format('woff2')}
+/* 缝合像素 Fusion Pixel Font 12px */
+@font-face{font-family:'TQ Fusion';font-style:normal;font-weight:400;font-display:swap;src:url(./fusion-pixel-12px.woff2) format('woff2')}
+/* 得意黑 Smiley Sans */
+@font-face{font-family:'TQ Smiley';font-style:normal;font-weight:400;font-display:swap;src:url(./smiley-sans.woff2) format('woff2')}
+/* Fredoka */
+@font-face{font-family:'TQ Fredoka';font-style:normal;font-weight:700;font-display:swap;src:url(./fredoka-700.woff2) format('woff2')}
+/* Lilita One */
+@font-face{font-family:'TQ Lilita';font-style:normal;font-weight:400;font-display:swap;src:url(./lilita-one.woff2) format('woff2')}
+/* Orbitron */
+@font-face{font-family:'TQ Orbitron';font-style:normal;font-weight:900;font-display:swap;src:url(./orbitron-900.woff2) format('woff2')}
