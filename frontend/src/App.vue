@@ -53,6 +53,7 @@ body {
 .el-message-box {
   width: fit-content;
   min-width: 300px;
+  max-width: 680px; /* 老浏览器（Chrome 78 及以下）不认 min()，先给个上限 */
   max-width: min(66vw, 680px);
 }
 .el-message-box__content {
