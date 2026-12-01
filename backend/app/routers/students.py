@@ -49,7 +49,7 @@ from ..security import (
 )
 from ..routers.classes import owned_class_ids
 from ..routers.take import _submit_out as submit_out
-from ..services.exam_rules import check_submit
+from ..services.exam_rules import answer_seconds, check_submit
 from ..services.exam import exam_duration, submission_scores
 from ..services import recycle, roster
 from ..services.paper import num, show
@@ -459,6 +459,7 @@ def student_submit(
         student_no=me.student_no,
         answers_json=json.dumps(answers, ensure_ascii=False),
         detail_json=json.dumps(result["detail"], ensure_ascii=False),
+        duration_sec=answer_seconds(db, exam, body.get("elapsed")),
         **submission_scores(result),
     )
     db.add(sub)

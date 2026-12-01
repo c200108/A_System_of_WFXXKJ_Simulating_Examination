@@ -218,6 +218,36 @@ async function saveDuration(reset = false) {
   ElMessage.success(reset ? '已恢复成试卷上的时长' : `考试时长改成 ${value} 分钟，学生刷新后按新时长算`)
 }
 
+// 考试改名（2.31.1）：只改这一场考试的名字，存档试卷和用同一份卷子的别的考试不受影响
+async function rename(exam) {
+  let value
+  try {
+    ;({ value } = await ElMessageBox.prompt('只改这场考试的名字，存档的试卷不受影响。学生刷新后看到新名字。', '考试改名', {
+      inputValue: exam.title,
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValidator: v => (v && v.trim() ? (v.trim().length <= 128 || '最多 128 个字') : '名字不能为空')
+    }))
+  } catch {
+    return
+  }
+  const title = value.trim()
+  if (title === exam.title) return
+  await api.updateExam(exam.id, { title })
+  await load()
+  if (current.value?.id === exam.id) current.value = exams.value.find(e => e.id === exam.id) || current.value
+  ElMessage.success('考试名已改')
+}
+
+/** 答卷用时（2.31.1）：秒 → 「12分05秒」；老答卷没记录显示「—」 */
+function fmtDuration(sec) {
+  if (sec === null || sec === undefined) return '—'
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return m ? `${m}分${String(s).padStart(2, '0')}秒` : `${s}秒`
+}
+const byDuration = (a, b) => (a.duration_sec ?? Infinity) - (b.duration_sec ?? Infinity)
+
 // 重考次数、交卷频率（2.28.0）：发布后也能改
 const ruleDlg = ref(false)
 const rule = reactive({ exam: null, allow_retake: false, max_attempts: 0, rate_window: 0, rate_max: 0 })
@@ -367,7 +397,14 @@ const hardest = computed(() => {
 
     <el-empty v-if="!exams.length && !loading" description="还没有发布过考试" />
     <el-table v-else :data="exams" v-loading="loading" border size="small">
-      <el-table-column prop="title" label="考试" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="title" label="考试" min-width="160">
+        <template #default="{ row }">
+          <span class="etitle">{{ row.title }}</span>
+          <el-button v-if="row.can_edit" link type="primary" size="small" class="rename" @click="rename(row)">
+            改名
+          </el-button>
+        </template>
+      </el-table-column>
       <el-table-column label="发布人" width="110" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.owner_name }}
@@ -589,6 +626,11 @@ const hardest = computed(() => {
           <el-table-column prop="submitted_at" label="交卷时间" min-width="128" sortable :sort-method="byTime">
             <template #default="{ row }">
               {{ String(row.submitted_at).replace('T', ' ').slice(5, 19) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="duration_sec" label="答卷用时" width="104" sortable :sort-method="byDuration">
+            <template #default="{ row }">
+              <span :class="{ of: row.duration_sec == null }">{{ fmtDuration(row.duration_sec) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="" :width="current.can_edit ? 132 : 86">
@@ -1158,4 +1200,11 @@ const hardest = computed(() => {
 }
 
 .cls { margin-right: 6px; }
+.etitle {
+  margin-right: 4px;
+  word-break: break-all;
+}
+.rename {
+  vertical-align: baseline;
+}
 </style>

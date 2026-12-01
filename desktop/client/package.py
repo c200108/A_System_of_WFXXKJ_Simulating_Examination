@@ -179,6 +179,20 @@ def write_answer(out: Path, pack: "ExamPackage", student: dict, answers: dict,
     return out
 
 
+def answer_seconds(answer: dict):
+    """答卷用时（秒）= 交卷时刻 - 开考时刻，都是写 .ans 时记下的本机时间（2.31.1）。
+
+    补传时也按 .ans 里记的算，不按补传那一刻。缺了或对不上（改过系统时间）返回 None。
+    """
+    try:
+        a = datetime.strptime(str(answer.get("started") or ""), "%Y-%m-%d %H:%M:%S")
+        b = datetime.strptime(str(answer.get("submitted") or ""), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    sec = int((b - a).total_seconds())
+    return sec if 0 <= sec <= 24 * 3600 else None
+
+
 def read_answer(path: Path) -> tuple[dict, dict]:
     """返回 (answer.json, snapshot.json)。补传时靠它把作答读回来 ——
     所以考完很久、程序重开过，照样补得上。"""

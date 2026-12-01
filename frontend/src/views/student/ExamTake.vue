@@ -168,7 +168,7 @@ async function submit(force = false) {
 
   submitting.value = true
   try {
-    result.value = await api.studentSubmit(examId, answers)
+    result.value = await api.studentSubmit(examId, answers, gate.seconds())
     clearSave()
     gate.done()
     window.scrollTo({ top: 0, behavior: 'smooth' })

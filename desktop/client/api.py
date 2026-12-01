@@ -445,7 +445,7 @@ def fetch_exam(server: str, token: str, save_to: Path) -> Path:
 
 # ================================================================ 交卷
 def submit(server: str, token: str, student: dict, answers: dict,
-           timeout: int = TIMEOUT) -> tuple[bool, str, dict]:
+           timeout: int = TIMEOUT, elapsed=None) -> tuple[bool, str, dict]:
     """交卷。返回 (成不成, 给学生看的一句话, 服务器返回的内容)。
 
     这里**不抛异常**：交卷这一步失败不能把界面打断，学生要看到"卷子存本机了、
@@ -454,13 +454,17 @@ def submit(server: str, token: str, student: dict, answers: dict,
     if not server or not token:
         return False, "没有教师端地址，只能交到本地", {}
     url = f"{base(server)}/api/take/{urllib.parse.quote(token)}/submit"
+    body = {
+        "student_name": student.get("name", ""),
+        "student_class": student.get("cls", ""),
+        "student_no": student.get("no", ""),
+        "answers": answers,
+    }
+    # 答卷用时（秒，2.31.1）：成绩表上「答卷用时」那一列。老教师端不认这个字段，多传无妨
+    if elapsed is not None:
+        body["elapsed"] = int(elapsed)
     try:
-        got = _json(url, {
-            "student_name": student.get("name", ""),
-            "student_class": student.get("cls", ""),
-            "student_no": student.get("no", ""),
-            "answers": answers,
-        }, timeout)
+        got = _json(url, body, timeout)
         return True, str(got.get("message") or "交卷成功"), got
     except ApiError as exc:
         return False, str(exc), {}

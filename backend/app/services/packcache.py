@@ -59,7 +59,9 @@ def fingerprint(db: Session, exam: Exam, server: str) -> str:
     marks = [str(exam.id), str(exam.token), str(exam.is_open), str(exam.early_submit), server,
              # 单独改的考试时长写进 manifest（2.28.0）；包的内容格式变了（2.29.0 起带多选 / 填空空数、
              # 每题平均分）也要重建，老缓存不能再发
-             str(getattr(exam, "duration", "") or ""), "pkg-2.29.0"]
+             str(getattr(exam, "duration", "") or ""), "pkg-2.29.0",
+             # 考试名能单独改了（2.31.1），包里的标题跟着变
+             str(exam.title)]
 
     row = db.execute(
         select(func.max(Paper.created_at)).where(Paper.id == paper_id)

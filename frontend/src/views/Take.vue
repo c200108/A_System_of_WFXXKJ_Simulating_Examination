@@ -194,7 +194,7 @@ async function submit(force = false) {
   try {
     result.value = await api.submitPaper(
       token,
-      { student_name: me.student_name.trim(), class_id: me.class_id, answers, draw: paper.value.draw || '' },
+      { student_name: me.student_name.trim(), class_id: me.class_id, answers, draw: paper.value.draw || '', elapsed: gate.seconds() },
       { silent: true }
     )
     clearSave()          // 交上了：再刷新就是新的一套

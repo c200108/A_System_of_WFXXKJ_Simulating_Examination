@@ -44,7 +44,7 @@ from ..services.exam import (
     question_stats,
 )
 
-from ..services.exam_rules import all_items, items_for, people_count
+from ..services.exam_rules import all_items, fmt_seconds, items_for, people_count
 
 router = APIRouter(prefix="/api/exams", tags=["考试"])
 
@@ -246,6 +246,14 @@ def update_exam(
     exam = _get(db, exam_id, user, edit=True)
     data = body.model_dump(exclude_unset=True)
 
+    # 改考试名（2.31.1）：只改这场考试，存档试卷的名字不动
+    if "title" in data:
+        title = (data["title"] or "").strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="考试名称不能为空")
+        if len(title) > 128:
+            raise HTTPException(status_code=400, detail="考试名称太长（最多 128 个字）")
+        data["title"] = title
     # 改发放范围要重新走一遍归属校验，别让人绕过创建时的限制
     if "target_class_ids" in data:
         exam.target_classes = _resolve_targets(db, user, data.pop("target_class_ids") or [])
@@ -637,7 +645,7 @@ def export_scores(
             "姓名", "班级", "学号",
             "总分" if full else "得分(百分制)",
             "客观题得分", "客观题满分", "操作题得分", "操作题满分",
-            "待评阅", "评阅人", "答对", "客观题数", "交卷时间",
+            "待评阅", "评阅人", "答对", "客观题数", "交卷时间", "答卷用时",
         ]
     )
     for s in sorted(exam.submissions, key=lambda x: (-x.score, x.student_no)):
@@ -661,9 +669,10 @@ def export_scores(
                 s.right_count,
                 s.objective_count,
                 s.submitted_at.strftime("%Y-%m-%d %H:%M:%S") if s.submitted_at else "",
+                fmt_seconds(s.duration_sec),
             ]
         )
-    for col, w in zip("ABCDEFGHIJKLM", [12, 14, 14, 10, 12, 12, 12, 12, 8, 12, 8, 10, 20]):
+    for col, w in zip("ABCDEFGHIJKLMN", [12, 14, 14, 10, 12, 12, 12, 12, 8, 12, 8, 10, 20, 12]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"
 

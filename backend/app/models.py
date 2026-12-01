@@ -528,6 +528,8 @@ class ExamSubmission(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
     # 2.28.0：网页链接开了乱序时每次取卷重抽一套题（ExamDraw），这份答卷答的是哪一套
     draw_key: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    # 2.31.1：答卷用时（秒）= 从开考到交卷。答题页 / exe 报上来、服务端核过；老答卷为空
+    duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     exam: Mapped[Exam] = relationship(back_populates="submissions")
 
