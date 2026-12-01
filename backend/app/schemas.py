@@ -589,6 +589,8 @@ class SubmitIn(BaseModel):
     class_id: int | None = None
     # 2.28.0：答的是哪一份重抽的卷子（取卷时给的 draw），没有就是原卷
     draw: str = Field(default="", max_length=24)
+    # 2.31.1：从开考到交卷用了多少秒（答题页、exe 报上来）。老页面不传就是空
+    elapsed: int | None = None
     answers: dict[str, str] = {}
 
 
@@ -628,6 +630,7 @@ class SubmissionOut(ORMModel):
     can_grade: bool = True                # 当前这位老师批不批得了（只批自己带的班）
     graded_at: datetime | None = None
     submitted_at: datetime | None = None
+    duration_sec: int | None = None       # 答卷用时（秒），老答卷为空
 
 
 class IdsIn(BaseModel):

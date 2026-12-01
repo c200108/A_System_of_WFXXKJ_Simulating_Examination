@@ -223,3 +223,43 @@ def test_错得最多的题导出完整题干和选项(client, auth, setup):
     assert row[16] == "Z（3 人）", "答错的人最多选了什么"
     assert client.get(f"/api/exams/{ex['id']}/hardest.xlsx", params={"limit": 5}, headers=auth) \
         .status_code == 200
+
+
+# ---------------------------------------------------------------- 2.31.1 考试改名、答卷用时
+def test_考试能单独改名_存档试卷不动(client, auth, setup):
+    ex = setup["exam"]()
+    paper_title = client.get(f"/api/exams/{ex['id']}", headers=auth).json().get("paper_title")
+    r = client.patch(f"/api/exams/{ex['id']}", json={"title": "  七年级期中测试  "}, headers=auth)
+    assert r.status_code == 200 and r.json()["title"] == "七年级期中测试"
+    assert client.get(f"/api/take/{ex['token']}").json()["title"] == "七年级期中测试"
+    assert client.get(f"/api/exams/{ex['id']}", headers=auth).json().get("paper_title") == paper_title
+    assert client.patch(f"/api/exams/{ex['id']}", json={"title": "   "}, headers=auth).status_code == 400
+
+
+def test_答卷用时_按秒记_不合理的当没报(client, auth, setup):
+    ex = setup["exam"](shuffle=False)
+    url = f"/api/take/{ex['token']}/submit"
+    for no, elapsed in (("GZ0", 754), ("GZ1", -5), ("GZ2", None)):
+        body = {"student_name": "x", "student_no": no, "answers": {}}
+        if elapsed is not None:
+            body["elapsed"] = elapsed
+        assert client.post(url, json=body).status_code == 200, no
+    subs = {s["student_no"]: s for s in client.get(f"/api/exams/{ex['id']}/submissions", headers=auth).json()}
+    assert subs["GZ0"]["duration_sec"] == 754
+    assert subs["GZ1"]["duration_sec"] is None and subs["GZ2"]["duration_sec"] is None
+
+    from app.services.exam_rules import fmt_seconds
+    assert (fmt_seconds(754), fmt_seconds(45), fmt_seconds(None)) == ("12分34秒", "45秒", "")
+
+
+def test_重抽卷的用时不超过取卷到交卷(client, setup):
+    ex = setup["exam"]()
+    draw = client.get(f"/api/take/{ex['token']}").json()["draw"]
+    r = client.post(f"/api/take/{ex['token']}/submit",
+                    json={"student_name": "x", "student_no": "GZ0", "draw": draw, "elapsed": 3000, "answers": {}})
+    assert r.status_code == 200
+    from app.database import SessionLocal
+    from app.models import ExamSubmission
+    with SessionLocal() as db:
+        sub = db.query(ExamSubmission).filter_by(exam_id=ex["id"]).order_by(ExamSubmission.id.desc()).first()
+        assert sub.duration_sec is not None and sub.duration_sec <= 120

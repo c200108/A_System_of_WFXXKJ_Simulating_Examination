@@ -167,3 +167,36 @@ def rank_of(exam: Exam, sub: ExamSubmission) -> tuple[int, int]:
 def people_count(exam: Exam) -> int:
     """交过卷的人数（一个人交几次只算一个）。"""
     return len({_who(s) for s in exam.submissions})
+
+
+# ---------------------------------------------------------------- 答卷用时（2.31.1）
+MAX_ANSWER_SECONDS = 24 * 3600
+
+
+def answer_seconds(db, exam: Exam, raw, draw_key: str = "") -> int | None:
+    """交卷时报上来的「从开考到交卷用了多少秒」→ 存进答卷的值。
+
+    时间是答题页 / exe 自己计的（开考时间记在本机，刷新、断网都接着算）。
+    不合理的（负数、超过一天、不是数）当没报。开了乱序重抽的卷子，服务端知道这套题
+    是什么时候取的，报上来的比它还长就按服务端的算。
+    """
+    try:
+        sec = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if sec < 0 or sec > MAX_ANSWER_SECONDS:
+        return None
+    draw = find_draw(db, exam, draw_key) if draw_key else None
+    if draw is not None and draw.created_at:
+        bound = int((clock.now() - draw.created_at).total_seconds()) + 60
+        if bound >= 0:
+            sec = min(sec, bound)
+    return sec
+
+
+def fmt_seconds(sec: int | None) -> str:
+    """答卷用时给人看：「12分05秒」，不到一分钟「45秒」，没记录是空串。"""
+    if sec is None:
+        return ""
+    m, s = divmod(int(sec), 60)
+    return f"{m}分{s:02d}秒" if m else f"{s}秒"

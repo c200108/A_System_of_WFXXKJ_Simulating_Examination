@@ -1248,6 +1248,7 @@ class ExamApp:
         student = self.student
         token = self.package.token if self.package else ""
 
+        answer = None
         if answers is None:
             try:
                 answer, _shot = package.read_answer(path)
@@ -1261,8 +1262,15 @@ class ExamApp:
         if not token:
             return False, "这份答卷里没有考试口令，只能由老师手工收取"
 
+        # 答卷用时按 .ans 里记的开考、交卷时刻算（补传也一样）
+        if answer is None:
+            try:
+                answer, _shot = package.read_answer(path)
+            except Exception:                               # noqa: BLE001
+                answer = {}
         ok, msg, _ = api.submit(server, token, student,
-                                states.payload(answers, got or {}))
+                                states.payload(answers, got or {}),
+                                elapsed=package.answer_seconds(answer))
         store.mark_uploaded(self.out_dir, path.name, ok, msg)
         return ok, msg
 

@@ -53,7 +53,6 @@ async function submit() {
           登录
         </el-button>
       </el-form>
-      <p class="tip">首次部署的默认账号见 .env 里的 ADMIN_USERNAME / ADMIN_PASSWORD，登录后请立刻改密码。</p>
       <p class="copy">© {{ year }} {{ title }}</p>
     </el-card>
   </div>
@@ -84,15 +83,9 @@ async function submit() {
   width: 100%;
 }
 .copy {
-  margin: 14px 0 0;
+  margin: 18px 0 0;
   text-align: center;
   font-size: 12px;
   color: #c0c4cc;
-}
-.tip {
-  margin-top: 16px;
-  color: #a8abb2;
-  font-size: 12px;
-  line-height: 1.6;
 }
 </style>

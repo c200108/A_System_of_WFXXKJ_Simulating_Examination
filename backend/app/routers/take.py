@@ -25,7 +25,7 @@ from ..services.exam import (
     submission_scores,
     wants_shuffle,
 )
-from ..services.exam_rules import check_submit, find_draw, items_for, make_draw, rank_of
+from ..services.exam_rules import answer_seconds, check_submit, find_draw, items_for, make_draw, rank_of
 
 # 防爆破（2.28.0）：免登录的接口按 IP 限次。
 # 取卷：一分钟 30 次（每次都可能重抽一套题、写一行库）；姓名核对不上：10 分钟 20 次（防挨个试名字）
@@ -217,6 +217,7 @@ def submit(token: str, body: SubmitIn, request: Request, db: Session = Depends(g
         answers_json=json.dumps(body.answers, ensure_ascii=False),
         detail_json=json.dumps(result["detail"], ensure_ascii=False),
         draw_key=draw_key,
+        duration_sec=answer_seconds(db, exam, body.elapsed, draw_key),
         **submission_scores(result),
     )
     db.add(sub)

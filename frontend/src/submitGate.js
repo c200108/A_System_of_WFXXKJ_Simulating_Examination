@@ -163,6 +163,8 @@ export function useSubmitGate(key, paper, answered, live = null) {
     },
     done,
     sync,
+    /** 从开考到现在用了几秒（交卷时报给服务端，成绩表的「答卷用时」，2.31.1）；没开考是 null */
+    seconds: () => (startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : null),
     canSubmit,
     reason,
     needs,

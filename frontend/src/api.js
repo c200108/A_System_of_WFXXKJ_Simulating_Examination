@@ -430,7 +430,7 @@ export const api = {
   studentExams: () => http.get('/student/exams'),
   studentPaper: id => http.get(`/student/exams/${id}/paper`),
   studentExamLive: id => http.get(`/student/exams/${id}/live`, { silent: true }),
-  studentSubmit: (id, answers) => http.post(`/student/exams/${id}/submit`, { answers }),
+  studentSubmit: (id, answers, elapsed = null) => http.post(`/student/exams/${id}/submit`, { answers, elapsed }),
   studentTypingRecords: () => http.get('/student/typing/records'),
 
   // 学生账号管理（教师端）
