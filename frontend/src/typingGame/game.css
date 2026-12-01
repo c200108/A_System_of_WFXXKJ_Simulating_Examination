@@ -78,7 +78,7 @@
 .gstage .gbar em{font-style:normal;font-family:var(--num);font-variant-numeric:tabular-nums;color:var(--p-fg2)}
 .gstage .gbar em.lead{color:var(--st-ok)}.gstage .gbar em.lag{color:var(--st-bad)}
 
-.gstage .toast{position:absolute;left:50%;top:100px;transform:translateX(-50%);padding:8px 16px;font-size:13px;white-space:nowrap;display:flex;gap:10px;align-items:center;z-index:3;animation:tg-tin .25s ease-out}
+.gstage .toast{position:absolute;left:50%;top:100px;transform:translateX(-50%);padding:8px 16px;font-size:13px;white-space:nowrap;display:flex;gap:10px;align-items:center;z-index:6;animation:tg-tin .25s ease-out}
 .gstage .toast b{font-family:var(--title);font-weight:700;font-size:15px}
 .gstage .toast .s{color:var(--gold);font-size:15px;letter-spacing:1px}
 .gstage .toast span:last-child{color:var(--p-fg2);font-family:var(--num);font-weight:600}
@@ -347,3 +347,19 @@ html.dark .gstage[data-skin=fun]{--p-bg:#1b2232;--p-fg:#e6ecf7;--p-fg2:#93a1bb;-
 .gstage[data-skin=pixel] .settle .big{font-size:24px}
 .gstage[data-skin=pixel] .settle .row,.gstage[data-skin=pixel] .settle .peektip,.gstage[data-skin=pixel] .settle.peek .peekhint{font-size:12px}
 .gstage[data-skin=pixel] .settle .row b{font-size:24px}
+
+/* 拼图开始前的提示（黑色遮罩上居中，一揭开第一格就消失） */
+.gstage .ghint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:88%;display:grid;gap:6px;justify-items:center;text-align:center;color:rgba(255,255,255,.72);font-size:13px;line-height:1.5;pointer-events:none;z-index:3;padding:0 16px}
+.gstage .ghint b{font-size:16px;color:rgba(255,255,255,.92);letter-spacing:.06em}
+.gstage .ghint[hidden]{display:none}
+
+/* 画面左下角的版本切换（v1 贴图版 / v2 3D 版）：尽量小，不抢画面；练习中变淡、点不动 */
+.gstage .gver{position:absolute;left:6px;bottom:6px;z-index:6;display:flex;align-items:center;gap:0;height:18px;padding:0 1px;border-radius:9px;font-size:10px;line-height:18px;font-weight:700;opacity:.72;transition:opacity .2s;user-select:none}
+.gstage .gver:hover{opacity:1}
+.gstage .gver span{min-width:16px;text-align:center;color:var(--p-fg);font-variant-numeric:tabular-nums;letter-spacing:0}
+.gstage .gver button{width:14px;height:18px;padding:0;border:0;background:transparent;color:var(--p-fg2,var(--p-fg));font:inherit;font-size:13px;line-height:16px;cursor:pointer}
+.gstage .gver button:hover{color:var(--p-fg)}
+.gstage .gver.lock{opacity:.35}
+.gstage .gver.lock button{cursor:not-allowed}
+.gstage[data-skin=pixel] .gver{border-radius:2px}
+

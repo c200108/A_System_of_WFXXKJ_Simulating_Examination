@@ -229,16 +229,23 @@ def check_student(
     student_name: str = Query("", max_length=64),
     db: Session = Depends(get_db),
 ):
-    """免登录页点「开始」前先问一声，别等练完了才告诉学生交不上。只回对不对，不回任何学生信息。"""
+    """免登录页点「开始」前先问一声，别等练完了才告诉学生交不上。
+
+    对上了顺带回名单里的性别（「男」/「女」/ 空），小游戏按它定角色形象；对不上只回对不对和提示，
+    不带任何学生信息。
+    """
     _enabled()
-    if not site.typing.require_roster:
-        return {"ok": True}
     # 一分钟最多问 30 次：防的是拿名字一个个去试
     throttle.check(db, "roster", throttle.device_of(request), 30, 60, "查询太频繁了")
     throttle.hit(db, "roster", throttle.device_of(request))
     db.commit()
-    ok = _on_roster(db, student_class, student_name) is not None
-    return {"ok": ok, "tip": "" if ok else _roster_tip(student_class, student_name)}
+    st = _on_roster(db, student_class, student_name)
+    gender = st.gender if st is not None and st.gender in ("男", "女") else ""
+    if not site.typing.require_roster:
+        return {"ok": True, "tip": "", "gender": gender}
+    if st is None:
+        return {"ok": False, "tip": _roster_tip(student_class, student_name)}
+    return {"ok": True, "tip": "", "gender": gender}
 
 
 # ---------------------------------------------------------------- 计分会话（2.23.1）

@@ -110,6 +110,8 @@ function clearFree() {
 const target = ref('')
 const typed = ref('')
 const inputRef = ref(null)
+// 右边的闯关小游戏（结束不记成绩时让它这一局作废复位）
+const gameRef = ref(null)
 
 const chars = computed(() => {
   const t = target.value
@@ -157,6 +159,7 @@ let lastTyped = ''
 /** 作废这次练习（不交成绩） */
 function abortRun(msg) {
   if (!running.value) return
+  gameRef.value?.discard()
   running.value = false
   clearInterval(timer)
   guard.stopProbe()
@@ -190,7 +193,18 @@ function fmt(s) {
 }
 
 // ---------- 开始 / 结束 ----------
+// 点了「开始」正在向服务端领文本：按钮马上转圈、不能连点（网慢时不再像没反应）
+const starting = ref(false)
 async function start() {
+  if (starting.value || running.value) return
+  starting.value = true
+  try {
+    await startInner()
+  } finally {
+    starting.value = false
+  }
+}
+async function startInner() {
   if (devtoolsOpen()) {
     return ElMessageBox.alert('请先关掉开发者工具（F12）再开始练习。', '不能开始', { type: 'warning' })
   }
@@ -262,9 +276,17 @@ async function finish(manual = false) {
       }
       // 对话框开着的时候可能已经到点自动交了
       if (!running.value) return
+      // 不记成绩：计时器停、会话作废、小游戏这局作废复位（不弹成绩框，四个游戏标签马上解锁），页面回到没开始的样子
+      gameRef.value?.discard()
       running.value = false
       clearInterval(timer)
+      guard.stopProbe()
       session.stop()
+      elapsed.value = 0
+      leftSec.value = 0
+      typed.value = ''
+      lastTyped = ''
+      target.value = ''
       return
     }
   }
@@ -514,7 +536,7 @@ onUnmounted(() => {
       <TqStats :items="statItems" :time-frac="timeFrac">
         <el-button v-if="isFree" @click="clearFree">清空重来</el-button>
         <template v-else>
-          <el-button type="primary" :disabled="running || waitLeft > 0" @click="start">
+          <el-button type="primary" :disabled="running || waitLeft > 0" :loading="starting" @click="start">
             {{ result ? '再练一次' : '开始' }}
           </el-button>
           <el-button v-if="running" @click="finish(true)">结束并交成绩</el-button>
@@ -592,6 +614,7 @@ onUnmounted(() => {
       <TqResult v-if="result" ref="resultRef" :result="result" :tutor-total="tutorStat.total" :chart="chart" />
         <template #side>
           <TqGame
+            ref="gameRef"
             :running="running"
             :mode="mode"
             :difficulty="me.difficulty"
@@ -603,6 +626,8 @@ onUnmounted(() => {
             :star-base="game.starBase"
             :skin="game.skin"
             :quality="game.quality"
+            :player-name="who?.name || ''"
+            :player-gender="who?.gender || ''"
           />
         </template>
       </TqSplit>

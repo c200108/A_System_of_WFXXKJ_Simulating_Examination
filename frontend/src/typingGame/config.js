@@ -4,7 +4,7 @@
  */
 export const DEFAULT_GAMES = [
   { id: 'pixel', name: '打字拼图', tpl: 'pixel', pic: 'random', en: true, zh: true },
-  { id: 'climb', name: '登山闯关', tpl: 'climb', en: true, zh: true },
+  { id: 'climb', name: '古迹奔跑', tpl: 'climb', en: true, zh: true },
   { id: 'race', name: '极速赛道', tpl: 'race', en: true, zh: true },
   { id: 'boss', name: '勇者斗魔王', tpl: 'boss', en: true, zh: true }
 ]

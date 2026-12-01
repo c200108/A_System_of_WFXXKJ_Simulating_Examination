@@ -35,6 +35,38 @@ const LS_KEY = 'typingStudent'
 const conf = ref(null)
 const mode = ref('keyboard') // keyboard | english | chinese | free
 const me = reactive({ student_name: '', student_class: '', difficulty: '简单', limit: 3 })
+// 性别不用学生自己填：点「开始」对名单时，服务端顺带回名单里登记的性别（男 / 女 / 空），
+// 小游戏按它定角色形象。记在本机，下次打开页面先用上，班级姓名改了就作废
+const myGender = ref('')
+let genderWho = ''
+function saveWho() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({ n: me.student_name, c: me.student_class, g: myGender.value, gw: genderWho }))
+  } catch {
+    /* 存不了就算了 */
+  }
+}
+function whoKey() {
+  return me.student_class.trim() + '\n' + me.student_name.trim()
+}
+// 改了班级或姓名：上一个人的性别不能再用
+watch(whoKey, k => {
+  if (k !== genderWho) myGender.value = ''
+})
+// 名单里查这个人的性别。打字入门不对名单，这里查不到也不拦着练
+async function lookupGender() {
+  const k = whoKey()
+  if (k === genderWho || !me.student_class.trim() || !me.student_name.trim()) return
+  try {
+    const chk = await api.typingCheckStudent(me.student_class.trim(), me.student_name.trim())
+    genderWho = k
+    myGender.value = chk.ok && (chk.gender === '男' || chk.gender === '女') ? chk.gender : ''
+    if (chk.ok) checkedWho = k
+    saveWho()
+  } catch {
+    /* 查不到就用默认形象 */
+  }
+}
 // 班级从名单里选（2.12.0）：手敲的「七(3)班」「7.3班」对不上名单，练完交不上
 const rosterClasses = ref([])
 
@@ -106,6 +138,8 @@ function clearFree() {
 const target = ref('')
 const typed = ref('')
 const inputRef = ref(null)
+// 右边的闯关小游戏（结束不记成绩时让它这一局作废复位）
+const gameRef = ref(null)
 
 const chars = computed(() => {
   const t = target.value
@@ -153,6 +187,7 @@ let lastTyped = ''
 /** 作废这次练习（不交成绩） */
 function abortRun(msg) {
   if (!running.value) return
+  gameRef.value?.discard()
   running.value = false
   clearInterval(timer)
   guard.stopProbe()
@@ -186,7 +221,19 @@ function fmt(s) {
 }
 
 // ---------- 开始 / 结束 ----------
+// 点了「开始」正在向服务端领文本：按钮马上转圈、不能连点（网慢时不再像没反应）
+const starting = ref(false)
+let checkedWho = ''
 async function start() {
+  if (starting.value || running.value) return
+  starting.value = true
+  try {
+    await startInner()
+  } finally {
+    starting.value = false
+  }
+}
+async function startInner() {
   if (devtoolsOpen()) {
     return ElMessageBox.alert('请先关掉开发者工具（F12）再开始练习。', '不能开始', { type: 'warning' })
   }
@@ -197,13 +244,23 @@ async function start() {
       return ElMessage.warning('请先填写班级和姓名')
     }
     // 开练之前先对名单：班级姓名对不上的，练完也交不上，别让学生白练
-    try {
-      const chk = await api.typingCheckStudent(me.student_class.trim(), me.student_name.trim())
-      if (!chk.ok) return ElMessageBox.alert(chk.tip, '名单里没有你', { type: 'warning' })
-    } catch {
-      return
+    // 同一个班级姓名对过一次就记住，再点「开始」不用再等一次网络
+    const who = me.student_class.trim() + '\n' + me.student_name.trim()
+    if (who !== checkedWho) {
+      try {
+        const chk = await api.typingCheckStudent(me.student_class.trim(), me.student_name.trim())
+        if (!chk.ok) return ElMessageBox.alert(chk.tip, '名单里没有你', { type: 'warning' })
+        checkedWho = who
+        genderWho = who
+        myGender.value = chk.gender === '男' || chk.gender === '女' ? chk.gender : ''
+      } catch {
+        return
+      }
     }
-    localStorage.setItem(LS_KEY, JSON.stringify({ n: me.student_name, c: me.student_class }))
+    saveWho()
+  } else {
+    // 打字入门不拦人，填了班级姓名就顺手查一下名单里的性别，好给小游戏换形象
+    await lookupGender()
   }
 
   // 开练向服务端领会话：文本是服务端出的，开始时间也记在服务端
@@ -274,9 +331,17 @@ async function finish(manual = false) {
       }
       // 对话框开着的时候可能已经到点自动交了
       if (!running.value) return
+      // 不记成绩：计时器停、会话作废、小游戏这局作废复位（不弹成绩框，四个游戏标签马上解锁），页面回到没开始的样子
+      gameRef.value?.discard()
       running.value = false
       clearInterval(timer)
+      guard.stopProbe()
       session.stop()
+      elapsed.value = 0
+      leftSec.value = 0
+      typed.value = ''
+      lastTyped = ''
+      target.value = ''
       return
     }
   }
@@ -480,6 +545,11 @@ onMounted(async () => {
     if (saved) {
       me.student_name = saved.n || ''
       me.student_class = saved.c || ''
+      // 只认对名单查回来的性别（旧版学生自己点的不算）
+      if (saved.gw && saved.gw === whoKey() && (saved.g === '男' || saved.g === '女')) {
+        myGender.value = saved.g
+        genderWho = saved.gw
+      }
     }
   } catch {
     /* 存过脏值就当没有 */
@@ -579,7 +649,7 @@ onUnmounted(() => {
       <TqStats :items="statItems" :time-frac="timeFrac">
         <el-button v-if="isFree" @click="clearFree">清空重来</el-button>
         <template v-else>
-          <el-button type="primary" :disabled="running || waitLeft > 0" @click="start">
+          <el-button type="primary" :disabled="running || waitLeft > 0" :loading="starting" @click="start">
             {{ result ? '再练一次' : '开始' }}
           </el-button>
           <el-button v-if="running" @click="finish(true)">结束并交成绩</el-button>
@@ -657,6 +727,7 @@ onUnmounted(() => {
       <TqResult v-if="result" ref="resultRef" :result="result" :tutor-total="tutorStat.total" :chart="chart" />
         <template #side>
           <TqGame
+            ref="gameRef"
             :running="running"
             :mode="mode"
             :difficulty="me.difficulty"
@@ -668,6 +739,8 @@ onUnmounted(() => {
             :star-base="game.starBase"
             :skin="game.skin"
             :quality="game.quality"
+            :player-name="me.student_name"
+            :player-gender="myGender"
           />
         </template>
       </TqSplit>

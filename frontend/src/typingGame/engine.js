@@ -1,5 +1,5 @@
 /**
- * 打字闯关游戏引擎（2.30.0）：拼图、登山、赛车、打魔王四个游戏。
+ * 打字闯关游戏引擎（2.30.0）：拼图、登山闯关 / 古迹奔跑、赛车、打魔王四个游戏。
  *
  * 只读打字页给它的数（原文、已输入内容、难度、限时、目标速度），自己算连击、过关星级、画面，
  * 不碰计分 —— 成绩还是服务端算。游戏画面的结构在 components/typing/TqGame.vue，样式在 typingGame/game.css，
@@ -13,9 +13,13 @@
  *   g.abort()                       作废，不弹结算
  *   g.setGames(列表, 当前id) / g.setSkin / g.setQuality / g.resize / g.destroy
  *
- * 下面的画图、粒子、四个游戏的代码来自方案演示，没有逐行重写。
+ * 下面的画图、粒子、拼图的代码来自方案演示，没有逐行重写。
+ * v2（2.32.0）：古迹奔跑、赛车、打魔王是 Three.js 程序化雕塑 3D（v3d/），不用图片；三档画质都是 3D，只有建不起 WebGL 上下文才用 Canvas 2D 透视版。
+ *   原来的贴图版（v1：登山闯关、极速赛道、勇者斗魔王）保留，画面左下角 ‹ › 两版切换：g.setVer('v1'|'v2')，切换后回调 opts.onVer
+ *   g.setPlayer(姓名, 性别) 头顶姓名牌、专属配色、角色形象（男生 / 女生 / 空 = 小熊）
  */
 /* eslint-disable */
+import { createV3D, hasWebGL as v3dHasWebGL } from './v3d/index'
 export function createTypingGame(root, opts = {}) {
 
 let THREE = opts.THREE || null;  // 可以先空着：先用普通版画面开玩，three.js 下载完再 upgradeGL() 换成特效版
@@ -72,13 +76,24 @@ function renderStars(){
 function syncChips(){
   const list=cfg.games;
   if(!list.find(g=>g.id===S.gameId))S.gameId=list[0]?.id;
-  $('gchips').innerHTML=list.map(g=>`<button type="button" class="gchip ${g.id===S.gameId?'on':''}" data-id="${g.id}" ${S.running?'disabled':''}>${esc(g.name)}</button>`).join('');
+  $('gchips').innerHTML=list.map(g=>`<button type="button" class="gchip ${g.id===S.gameId?'on':''}" data-id="${g.id}" ${S.running?'disabled':''}>${esc(chipName(g))}</button>`).join('');
+  syncVer();
 }
-$('gchips').onclick=e=>{const b=e.target.closest('.gchip');if(!b||S.running)return;S.gameId=b.dataset.id;const g=cfg.games.find(x=>String(x.id)===S.gameId);if(g)S.gameId=g.id;syncChips();hideSettle();resetGame();opts.onPick?.(S.gameId)};
+$('gchips').onclick=e=>{const b=e.target.closest('.gchip');if(!b||S.running)return;S.gameId=b.dataset.id;const g=cfg.games.find(x=>String(x.id)===S.gameId);if(g)S.gameId=g.id;syncChips();hideSettle();clearRun();resetGame();opts.onPick?.(S.gameId)};
+// 上一局结束后换游戏：清掉上一局的进度，新游戏从起点开始（底栏也归零）
+function clearRun(){if(S.running)return;Object.assign(S,{typed:'',ended:false,elapsed:0,combo:0,seg:0,stars:[],segStats:[],missAt:new Set(),recent:[]});renderStars();renderDock()}
 function curGameCfg(){return cfg.games.find(x=>x.id===S.gameId)||cfg.games[0]||{tpl:'pixel',pic:'random'}}
-function game(){return GAMES[curGameCfg()?.tpl]||GAMES.pixel}
+// 两版画面：v1 = 2.31.0 贴图版（登山闯关），v2 = 3D 版（古迹奔跑）；拼图两版一样。画面左下角 ‹ › 切换，没在练习时才能切
+let ver=opts.ver==='v1'?'v1':'v2';
+function gameSet(){return ver==='v1'?GAMES1:GAMES}
+function game(){return gameSet()[curGameCfg()?.tpl]||pixel}
+// 登山闯关 / 古迹奔跑是同一个游戏位（tpl climb）：名字跟着版本走；老师在后台改过的名字照用
+function chipName(g){return g.tpl==='climb'&&(g.name==='登山闯关'||g.name==='古迹奔跑')?(ver==='v1'?'登山闯关':'古迹奔跑'):g.name}
+function syncVer(){const el=$('gver');if(!el)return;el.querySelector('span').textContent=ver;el.querySelectorAll('button').forEach(b=>{b.disabled=S.running});el.classList.toggle('lock',S.running)}
+function setVer(v){v=v==='v1'?'v1':'v2';if(v===ver||S.running)return;ver=v;syncChips();syncVer();hideSettle();clearRun();resetGame();opts.onVer?.(ver)}
+$('gver').onclick=e=>{e.stopPropagation();const b=e.target.closest('button');if(!b||S.running)return;setVer(ver==='v1'?'v2':'v1')};
 function resetGame(keepPic){
-  const tpl=GAMES[curGameCfg()?.tpl]?curGameCfg().tpl:'pixel';
+  const tpl=gameSet()[curGameCfg()?.tpl]?curGameCfg().tpl:'pixel';
   if(tpl==='pixel'&&!(keepPic===true&&pixel.forceKey)){const c=curGameCfg();let k=c.pic||'random';
     if(k==='random'){const all=Object.keys(PICS).filter(x=>x!=='random');
       // 母版随机：打开时在全部图里随机抽；开局时在已下好的图里随机（不用等下载），尽量不和上一局同一张。
@@ -95,7 +110,7 @@ function resetGame(keepPic){
     Promise.all([baseLoad,loadSet(need)]).then(()=>{if(!alive||tok!==loadTok)return;assetsReady=true;$('loading').hidden=true;resize();resetGame(true)});
     return;
   }
-  FX.reset();R.clearFx();$('fx').innerHTML='';$('toast').hidden=true;game().reset?.();updateCombo(true)}
+  FX.reset();R.clearFx();$('fx').innerHTML='';$('toast').hidden=true;syncRenderer();game().reset?.();updateCombo(true)}
 let loadTok=0,baseReady=false,baseLoad=null;
 
 /* ================= 反馈：DOM 层（飘字、横幅、提示、连击、结算） ================= */
@@ -126,17 +141,23 @@ function mood(s){
   if(s.running&&s.leftFrac<.1){t+=' · 时间快到了';c='r'}
   m.textContent=t;m.className='mood '+c;
 }
+// 结束框的总评：一共 3 颗星，按整局的正确率、速度定，标准和每关的星一样（打了字最少 1 颗，乱打也是 1 颗；一个字没打是 0 颗）
+function finalStars(s){
+  if(!s.typed)return 0;
+  const acc=s.acc*100;
+  return acc>=s.base+12&&s.speed>=s.target?3:acc>=s.base&&s.speed>=s.target*.8?2:1;
+}
 function showSettle(s,win){
   if(S.running)return;
-  const total=S.stars.reduce((a,b)=>a+b,0),g=game(),badges=[];
+  const total=finalStars(s),g=game(),badges=[];
   if(S.misses===0&&s.typed>20)badges.push('零失误');
   if(s.speed>=s.target*1.5)badges.push('闪电手');
   if(S.maxCombo>=40)badges.push('连击王');
-  if(win&&total>=10)badges.push('全能高手');
+  if(win&&total>=3)badges.push('全能高手');
   if(!win&&s.prog>=.5)badges.push('坚持到底');
   const extra=g.settleExtra?.(win)||'';
   $('settle').innerHTML=`<div class="card2 pnl"><h4>${win?(g.winTitle||'通关！'):S.elapsed>=S.limit*60-.5?'时间到':'练习结束'}</h4>${extra}
-    <div class="big">${'★'.repeat(total)}<span class="off">${'★'.repeat(12-total)}</span></div>
+    <div class="big">${'★'.repeat(total)}<span class="off">${'★'.repeat(3-total)}</span></div>
     <div class="row"><div>速度<b>${Math.round(s.speed)}</b></div><div>正确率<b>${Math.round(s.acc*100)}%</b></div><div>最长连击<b>${S.maxCombo}</b></div><div>到达<b>${win?'终点':'第'+Math.min(4,S.seg+1)+'关'}</b></div></div>
     ${badges.length?`<div class="badges">${badges.map(b=>`<span class="badge">${b}</span>`).join('')}</div>`:'<div style="height:8px"></div>'}
     <button class="gbtn" data-tg="settleClose">好的</button><div class="peektip">点画面空白处收起，看完整画面</div></div><div class="pnl peekhint">点画面显示成绩</div>`;
@@ -151,11 +172,6 @@ $('gwrap').addEventListener('click',e=>{if(!settled||S.running||e.target.closest
 
 /* ================= 素材 ================= */
 const IMG={};
-const ASSETS=['pic-forest','pic-sea','pic-space','bg-mountain','bg-track','bg-castle',
- 'hiker-stand','hiker-walk1','hiker-walk2','hiker-slip','hiker-climb','hiker-cheer',
- 'prop-tent','prop-tent-lit','prop-flag','prop-star','prop-star-gray','prop-dust','prop-sparkle',
- 'kart-kart','kart-flame','kart-smoke','kart-finish','kart-checkpoint',
- 'knight-idle','knight-slash','knight-power','knight-hurt','slime-calm','slime-angry','slime-rage','slime-down'];
 function mk(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);return c}
 function genTextures(){
   IMG.white=mk(4,4,(x)=>{x.fillStyle='#fff';x.fillRect(0,0,4,4)});
@@ -171,20 +187,40 @@ function genTextures(){
   IMG.ink=mk(96,96,(x)=>{x.fillStyle='rgba(30,22,40,.92)';for(let i=0;i<14;i++){x.beginPath();x.arc(48+(Math.random()-.5)*44,48+(Math.random()-.5)*44,8+Math.random()*18,0,7);x.fill()}});
 }
 // 按游戏分组按需下载：打开哪个游戏才下它的图（拼图只下这一局抽中的那张），不再一次下全部
-const COMMON_ASSETS=['prop-sparkle','prop-dust','kart-smoke'];
-const GAME_ASSETS={
-  climb:['bg-mountain','hiker-stand','hiker-walk1','hiker-walk2','hiker-slip','hiker-climb','hiker-cheer','prop-tent','prop-tent-lit','prop-flag','prop-star','prop-star-gray'],
-  race:['bg-track','kart-kart','kart-flame','kart-finish','kart-checkpoint'],
-  boss:['bg-castle','knight-idle','knight-slash','knight-power','knight-hurt','slime-calm','slime-angry','slime-rage','slime-down']
+const COMMON_ASSETS=['prop-sparkle'];
+// v2 的古迹奔跑、赛车、打魔王全是程序化 3D / 矢量画面，不下载图片；v1 贴图版按游戏下它自己的图
+const GAME_ASSETS={climb:[],race:[],boss:[]};
+const GAME_ASSETS1={
+  climb:['prop-dust','bg-mountain','hiker-stand','hiker-walk1','hiker-walk2','hiker-slip','hiker-climb','hiker-cheer','prop-tent','prop-tent-lit','prop-flag','prop-star','prop-star-gray'],
+  race:['kart-smoke','bg-track','kart-kart','kart-flame','kart-finish','kart-checkpoint'],
+  boss:['prop-dust','kart-smoke','bg-castle','knight-idle','knight-slash','knight-power','knight-hurt','slime-calm','slime-angry','slime-rage','slime-down']
 };
 const loadingImg={};
+// 下图：失败或 20 秒没下完就换个地址再试一次；还不行就用程序画的替身图（拼图画一幅抽象插画），
+// 保证「素材加载中」一定会结束、画面一定有东西，不会一直黑着
 function loadImg(n){
   if(IMG[n])return Promise.resolve();
-  if(!loadingImg[n])loadingImg[n]=new Promise(res=>{const im=new Image();im.onload=()=>{IMG[n]=im;res()};im.onerror=()=>{delete loadingImg[n];res()};im.src=assetBase+'assets/'+n+'.webp'});
+  if(!loadingImg[n])loadingImg[n]=new Promise(res=>{
+    let tries=0,done=false,timer=0;
+    const ok=im=>{if(done)return;done=true;clearTimeout(timer);IMG[n]=im;res()};
+    const go=()=>{const im=new Image();clearTimeout(timer);timer=setTimeout(fail,20000);im.onload=()=>{if(im.naturalWidth)ok(im);else fail()};im.onerror=fail;im.src=assetBase+'assets/'+n+'.webp'+(tries?'?r='+Date.now():'')};
+    function fail(){if(done)return;if(++tries<2){setTimeout(go,800);return}console.warn('[打字游戏] 素材下载失败，改用替身图：'+n);ok(standIn(n))}
+    go()});
   return loadingImg[n];
 }
+// 替身图：和原图一样有 naturalWidth / naturalHeight，下游代码不用区分
+function standIn(n){
+  const pic=n.indexOf('pic-')===0,w=pic?800:64,h=pic?600:64;
+  const c=mk(w,h,(x)=>{
+    if(!pic){const g=x.createRadialGradient(32,32,0,32,32,30);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return}
+    const hue={'pic-forest':120,'pic-sea':200,'pic-space':260}[n]||30;
+    const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,`hsl(${hue+20},70%,72%)`);g.addColorStop(1,`hsl(${hue-20},60%,38%)`);x.fillStyle=g;x.fillRect(0,0,w,h);
+    for(let i=0;i<46;i++){x.fillStyle=`hsla(${hue+(Math.random()-.5)*120},75%,${45+Math.random()*35}%,.55)`;x.beginPath();x.arc(Math.random()*w,Math.random()*h,20+Math.random()*90,0,7);x.fill()}
+    x.fillStyle='rgba(255,255,255,.85)';x.font='bold 54px "Microsoft YaHei",sans-serif';x.textAlign='center';x.fillText(PICS[n.slice(4)]||'打字拼图',w/2,h/2+18)});
+  c.naturalWidth=w;c.naturalHeight=h;return c;
+}
 function loadSet(list){return Promise.all(list.map(loadImg))}
-function assetsFor(g,picKey){return g==='pixel'?['pic-'+picKey]:(GAME_ASSETS[g]||[])}
+function assetsFor(g,picKey){return g==='pixel'?['pic-'+picKey]:((ver==='v1'?GAME_ASSETS1:GAME_ASSETS)[g]||[])}
 function loadAssets(){
   genTextures();
   return loadSet(COMMON_ASSETS);
@@ -207,6 +243,10 @@ function freshSt(){return{ripples:[],desat:0,tint:[0,0,0,0],edge:0,rb:[0,.5,.5],
 function GLRenderer(canvas){
   const T=THREE;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power',failIfMajorPerformanceCaveat:false});
+  // 这块画布的 WebGL 已经丢了（显卡重置、同一页面开了太多 3D 画布被浏览器收回）：不用它，退回普通版
+  const glx=renderer.getContext();if(glx.isContextLost&&glx.isContextLost()){renderer.dispose();throw new Error('webgl lost')}
+  const onLost=e=>{e.preventDefault();setTimeout(()=>onGLLost(),0)};canvas.addEventListener('webglcontextlost',onLost,false);
+  let probeAt=null,probeRes=null;
   const pr=Math.min(PR_CAP,devicePixelRatio||1);renderer.setPixelRatio(pr);renderer.setClearColor(0x000000,1);
   const scene=new T.Scene(),cam=new T.OrthographicCamera(0,1,0,1,-10,10);
   const geo=new T.PlaneGeometry(1,1,4,10),texCache=new Map(),pool=[];let used=0;
@@ -273,10 +313,13 @@ function GLRenderer(canvas){
        for(let i=n;i<8;i++)glassR[i].set(0,0,0,0)}
       const U=post.uniforms;U.desat.value=st.desat;U.tintC.value.set(...st.tint);U.vign.value.set(.9,.15,.15,st.edge*.7);
       U.rb.value.set(st.rb[0],st.rb[1],1-st.rb[2]);U.ca.value=st.ca;U.bloom.value=st.bloom;U.vd.value=st.vd;
-      renderer.setRenderTarget(rt);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(postScene,postCam)},
+      renderer.setRenderTarget(rt);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(postScene,postCam);
+      // 自检：这一帧刚画完，按要求读回 1 个像素（画面坐标），看显卡是不是真的把画画出来了
+      if(probeAt){try{const b=new Uint8Array(4);glx.readPixels(Math.round(probeAt[0]*pr),Math.round((H-probeAt[1])*pr),1,1,glx.RGBA,glx.UNSIGNED_BYTE,b);probeRes=[b[0]/255,b[1]/255,b[2]/255]}catch(e){probeRes=null}probeAt=null}},
+    probe(x,y){probeAt=[x,y];probeRes=null},probeResult(){const r=probeRes;probeRes=null;return r},
     ripple(x,y,amp=1,max=200,dur=.7){st.ripples.push({x,y,amp,max,dur,t0:performance.now()/1000});if(st.ripples.length>8)st.ripples.shift()},
     flashEdge(){st.edge=1},clearFx(){Object.assign(st,freshSt())},
-    dispose(){renderer.dispose()}};
+    dispose(){canvas.removeEventListener('webglcontextlost',onLost);renderer.dispose()}};
 }
 function C2DRenderer(canvas){
   const ctx=canvas.getContext('2d');let pr=1;const st=freshSt();
@@ -313,17 +356,55 @@ const SKIN_IDS=['fun','pixel','sticker','hud'];
 let skin=SKIN_IDS.includes(opts.skin)?opts.skin:'fun';
 function applySkin(k){if(!SKIN_IDS.includes(k))k='fun';skin=k;$('gframe').dataset.skin=k;root.querySelectorAll('.pnl').forEach(e=>e._r=null);requestAnimationFrame(resize)}
 
-function canGL(){try{if(!THREE)return false;const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch{return false}}
-function useRenderer(kind,why){
+// 浏览器能不能建 WebGL（不依赖 three.js 有没有下完，结果缓存）；canGL = 能建而且 three.js 到了
+let glAvail=null;
+function hasGLCtx(){if(glAvail===null)glAvail=v3dHasWebGL();return glAvail}
+function canGL(){return !!THREE&&hasGLCtx()}
+function pickRenderer(){if(glBroken&&quality!=='2d')return ['2d',glBroken];return [quality==='2d'?'2d':(quality==='gl'||canGL())?'gl':'2d',quality==='auto'&&!hasGLCtx()?'浏览器不支持':'']}
+function useRenderer(kind,why,silent){
   try{R.dispose?.()}catch{}
   const glc=$('cvgl'),c2=$('cv2d');
   if(kind==='gl'){try{R=GLRenderer(glc);glc.hidden=false;c2.hidden=true}catch(e){kind='2d';why='这台电脑开不了特效'}}
   if(kind!=='gl'){R=C2DRenderer(c2);c2.hidden=false;glc.hidden=true}
-  opts.onQuality?.(kind,why||'');$('gframe').classList.toggle('gl',kind==='gl');
+  if(!silent)opts.onQuality?.(kind,why||'');$('gframe').classList.toggle('gl',kind==='gl');
   resize();frameLog=[];
 }
-function setQuality(q){quality=q||'auto';autoChecked=false;useRenderer(quality==='2d'?'2d':(quality==='gl'||canGL())?'gl':'2d',quality==='auto'&&!canGL()?'浏览器不支持':'')}
-function resize(){const fr=root.querySelector('.gstage');if(fr)fr.classList.toggle('narrow',fr.clientWidth<=560);const r=$('gwrap').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);SB=12;R.resize(W,H);game().resize?.()}
+// 特效版（WebGL）画布的上下文丢了：马上换普通版接着画，这一页之后都不再用这块画布的 WebGL
+let glBroken='';
+function onGLLost(){glBroken='显卡忙，已换普通版';if(R.kind==='gl'&&!game().is3d)useRenderer('2d',glBroken)}
+// 拼图特效版自检：揭开几格以后读回格子中心的像素，原图这里明明有颜色、屏幕上却是全黑，说明这台电脑的显卡没把画画出来
+// （驱动问题、贴图上传失败等），连续两次就自动换成普通版。只检查一轮，不影响拼图本身的逻辑。
+const glCheck={done:false,fail:0,t:0,i:-1};
+function glSelfCheck(dt){
+  if(glCheck.done||R.kind!=='gl'||game()!==pixel||!pixel.pic||pixel.shown<8)return;
+  const C_=pixel.COLS,lum=c=>c[0]*.3+c[1]*.59+c[2]*.11;
+  if(glCheck.i>=0){const got=R.probeResult(),i=glCheck.i;glCheck.i=-1;
+    if(!got){glCheck.done=true;return}
+    // 原图在这一片（3×3 格）的平均亮度
+    let want=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)want+=lum(pixel.tileColor(i+dy*C_+dx))/9;
+    if(want>.15&&lum(got)<.03){if(++glCheck.fail>=2){glCheck.done=true;useRenderer('2d','这台电脑的特效版显示不出拼图，已换普通版')}}
+    else glCheck.done=true;
+    return}
+  glCheck.t-=dt;if(glCheck.t>0)return;glCheck.t=.4;
+  // 挑一格：它和周围 8 格都已经落好、没有错块、不在画面边上（镜头轻微缩放平移也还落在揭开的区域里）
+  const ok=j=>pixel.done[j]&&!pixel.defects.has(j);
+  for(let k=0;k<pixel.shown;k++){const i=pixel.order[k],c=i%C_,r=i/C_|0;
+    if(c<2||r<2||c>C_-3||r>pixel.ROWS-3)continue;
+    let all=true;for(let dy=-1;dy<=1&&all;dy++)for(let dx=-1;dx<=1;dx++)if(!ok(i+dy*C_+dx)){all=false;break}
+    if(!all||pixel.fly.some(f=>Math.abs((f.i%C_)-c)<=1&&Math.abs((f.i/C_|0)-r)<=1))continue;
+    const[x,y]=pixel.tileXY(i);glCheck.i=i;R.probe(x,y);return}
+}
+// 拼图揭开前（还没开始、一格都没揭）在黑色遮罩上给一句提示，免得以为画面坏了
+function syncHint(){const h=$('hint');if(!h)return;const on=!game().is3d&&game()===pixel&&assetsReady&&!S.running&&!settled&&pixel.shown===0;if(h.hidden===on)h.hidden=!on}
+
+// 选中的是 3D 游戏：精灵渲染器换成不占 WebGL 的 2D 版并藏起来，画面交给 V3D；换回拼图时按画质恢复
+function syncRenderer(){
+  const g=game();
+  if(g.is3d){if(R.kind==='gl')useRenderer('2d','',true);$('cvgl').hidden=true;$('cv2d').hidden=true;V3D.activate(g.kind);V3D.resize(W,H)}
+  else if(V3D.active){V3D.deactivate();useRenderer(...pickRenderer())}
+}
+function setQuality(q){quality=q||'auto';autoChecked=false;V3D.setQuality(quality);if(game().is3d)return;useRenderer(...pickRenderer())}
+function resize(){const fr=root.querySelector('.gstage');if(fr)fr.classList.toggle('narrow',fr.clientWidth<=560);const r=$('gwrap').getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);SB=12;R.resize(W,H);V3D.resize(W,H);game().resize?.()}
 
 /* ================= 粒子：火花拖尾、彩带、闪光、烟雾、速度线 ================= */
 const PAL=[[1,.82,.3],[1,.45,.62],[.45,.8,1],[.5,1,.6],[.8,.55,1],[1,.6,.3]];
@@ -417,7 +498,10 @@ const pixel={COLS:32,ROWS:24,fill:true,
     if(this.shine>=0){this.shine+=dt*.9;if(this.shine>1.2)this.shine=-1}
     const bad=this.badCount();setBar('画质',1-Math.min(1,bad/12),bad?'#ffb347':'#6be38f',`${Math.round(this.shown/n*100)}% · 瑕疵 ${bad}`);
   },
-  tileColor(i){if(!this._cols){this._cols={}}const key=this.picKey+i;if(!this._cols[key]){const c=i%this.COLS,r=i/this.COLS|0,d=this.cx.getImageData(Math.floor((c+.5)*800/this.COLS),Math.floor((r+.5)*600/this.ROWS),1,1).data;this._cols[key]=[d[0]/255,d[1]/255,d[2]/255]}return this._cols[key]},
+  // 每格的平均颜色：把整幅图缩成 32×24 读一次（不再每揭一格就从大画布回读一次像素，那样在显卡加速的画布上很卡）
+  tileColor(i){if(this._ck!==this.picKey||this._cp!==this.pic){this._ck=this.picKey;this._cp=this.pic;this._cd=null;
+      try{const m=document.createElement('canvas');m.width=this.COLS;m.height=this.ROWS;const mx=m.getContext('2d',{willReadFrequently:true});mx.drawImage(this.pic,0,0,this.COLS,this.ROWS);this._cd=mx.getImageData(0,0,this.COLS,this.ROWS).data}catch(e){}}
+    const d=this._cd;return d?[d[i*4]/255,d[i*4+1]/255,d[i*4+2]/255]:[.85,.85,.85]},
   draw(s){
     if(!this.pic)return;const b=this.box(),now=TIME;
     R.rect(-40,-40,W+80,H+80,[0,0,0]);
@@ -439,9 +523,11 @@ const pixel={COLS:32,ROWS:24,fill:true,
       const sx=b.x-b.w*.3+((now*.5)%1.6)*b.w;R.img(IMG.shine,sx,b.y,b.w*.25,b.h,{alpha:.5,add:true,rot:.25})}
   }};
 
-/* ================= 游戏二：登山闯关 ================= */
+/* ================= v1（2.31.0 贴图版）游戏二~四：登山闯关、极速赛道、勇者斗魔王 =================
+   画面左下角 ‹ › 切到 v1 时用这三个（贴图在 public/typing-game/assets），v2 是下面的 3D 版。拼图两版共用。 */
+/* ---------- v1 游戏二：登山闯关 ---------- */
 const TRAIL=[[.11,.99],[.30,.91],[.46,.86],[.52,.81],[.45,.76],[.38,.73],[.47,.70],[.58,.67],[.60,.62],[.50,.58],[.47,.56],[.56,.54],[.62,.50],[.62,.45],[.57,.40],[.55,.36],[.60,.32],[.69,.29],[.70,.24],[.66,.21],[.69,.17],[.75,.13],[.76,.09]];
-const climb={
+const climb1={
   reset(){this.disp=0;this.step=0;this.slip=0;this.cheer=0;this.jump=0;this.camX=null;this.camY=null;this.win=false;this.L=null;this.land={x:0,v:0};this.slipOff={x:0,v:0};this.lastStep=0;this.starPop=[0,0,0];this.t=0;this.flyT=0},
   bg(){return IMG['bg-mountain']},
   lens(){if(this.L)return this.L;const L=[0];for(let i=1;i<TRAIL.length;i++){const a=TRAIL[i-1],b=TRAIL[i];L.push(L[i-1]+Math.hypot((b[0]-a[0])*1.5,b[1]-a[1]))}return this.L=L},
@@ -498,9 +584,9 @@ const climb={
     spr(im,x,y-bob-jumpY,hh,{flip:left,sq,lean});
   }};
 
-/* ================= 游戏三：极速赛道 ================= */
+/* ---------- v1 游戏三：极速赛道 ---------- */
 const TRACK_BANDS=[[0,.25,.1,1],[.25,.455,.38,0],[.455,.70,.8,0],[.70,1,1,0]];
-const race={
+const race1={
   reset(){this.disp=0;this.ghost=0;this.nitro=0;this.boost=0;this.lead=null;this.t=0;this.vel=0;this.acc=0;this.susp={x:0,v:0};this.pitch={x:0,v:0};this.trail=[];this.puffT=0;this.lineT=0;this.bumpT=0;this.crowd=0;this.passed=0;this.win=false},
   L(){return W*8},
   onHit(){this.nitro=Math.min(15,this.nitro+1);if(this.nitro>=15){this.nitro=0;this.boost=2.4;banner('氮气加速！');FX.punch(.06,this.px,this.py);FX.shake=7;this.pitch.v-=1.2;R.ripple(this.px,this.py,1.2,260,.7)}},
@@ -563,9 +649,9 @@ const race={
 let hintT=0;function floatGhostHint(t){if(performance.now()-hintT>2500){hintT=performance.now();floatText(t,W*.75,H*.35,'')}}
 function hudText(t,col){const e=$('gbarR');if(t){e.textContent=($('gbarR').dataset.base||'')+'  '+t;e.className=col==='#8dffb4'?'lead':'lag'}else e.className=''}
 
-/* ================= 游戏四：勇者斗魔王 ================= */
+/* ---------- v1 游戏四：勇者斗魔王 ---------- */
 const TORCH=[[.06,.33],[.845,.36]];
-const boss={
+const boss1={
   reset(){this.disp=0;this.lunge=0;this.hurtT=0;this.flash=0;this.shield=0;this.slashes=[];this.dead=0;this.jelly={x:0,v:0};this.knock={x:0,v:0};this.kSq={x:0,v:0};this.wob=.25;this.trail=[];this.emberT=0;this.steamT=0;this.swell={x:0,v:0};this.t=0},
   geo(){const bg=IMG['bg-castle'],m=cover(bg,0,0,W,H,.5,.62),floor=Math.min(H-10,m.oy+m.dh*.9);return{bg,m,floor,kh:H*.42,bh:H*.5,kx:W*.22,bx:W*.7}},
   onHit(c){const s=stats(),crit=c>=20&&c%5===0,mult=(1+Math.min(c,50)/25)*(s.speed>=s.target?2:1)*(crit?2:1),dmg=Math.round(10*mult),g=this.geo();
@@ -614,6 +700,16 @@ const boss={
       if(this.shield>0)R.img(IMG.ring,bxx-bh*.68,floor-bh*1.12,bh*1.36,bh*1.36,{alpha:this.shield*1.5,add:true,color:[.6,.85,1],wob:.5})}
     for(const sl of this.slashes){const a=1-sl.t,sz=bh*(sl.crit?1.45:1.1)*(0.8+sl.t*.4);R.img(IMG.slash,bxx-sz/2-bh*.12,floor-bh*.55-sz/2,sz,sz,{alpha:a,add:true,rot:sl.rot+sl.t*1.2,color:sl.crit?[1,.85,.4]:[.75,.9,1]})}
   }};
+const GAMES1={pixel,climb:climb1,race:race1,boss:boss1};
+
+/* ================= v2 游戏二~四：古迹奔跑、极速赛道、勇者斗魔王（Three.js 程序化 3D，见 v3d/） =================
+   这三个游戏不走上面的精灵渲染器：v3d/index.js 管一个独立的 WebGLRenderer（或 2D 矢量兜底），
+   这里只把打字事件（打对、打错、过关、结束）转给它。 */
+const V3D=createV3D({cv3d:$('cv3d'),cvvec:$('cvvec'),THREE,quality,
+  ctx:{floatText,banner,setBar,tierOf,S,stats},
+  onMode:(k,why)=>{if(game().is3d)opts.onQuality?.(k,why)}});
+V3D.setPlayer(opts.playerName,opts.playerGender);
+const climb=V3D.adapter('climb'),race=V3D.adapter('race'),boss=V3D.adapter('boss');
 const GAMES={pixel,climb,race,boss};
 
 /* ================= 主循环 + 自适应画质 ================= */
@@ -621,7 +717,10 @@ let last=performance.now(),accT=0,lastDock=0;
 function loop(now){
   if(!alive)return;
   requestAnimationFrame(loop);
-  const raw=(now-last)/1000;last=now;accT+=raw;if(accT<1/32)return;const dt=Math.min(.1,accT);accT=0;
+  const raw=(now-last)/1000;last=now;
+  syncHint();
+  if(game().is3d){loop3d(now,raw);return}
+  accT+=raw;if(accT<1/32)return;const dt=Math.min(.1,accT);accT=0;
   if(document.hidden||!root.offsetParent||!assetsReady)return;
   if(S.running)S.elapsed=(performance.now()-S.start)/1000;
   const s=stats(),g=game();
@@ -633,10 +732,23 @@ function loop(now){
   R.begin(camView());
   g.draw(s);FX.draw();
   R.end();
+  glSelfCheck(dt);
   mood(s);
   if(now-lastDock>200){lastDock=now;renderDock()}
 }
 
+
+// 3D 游戏：不锁 32 帧，每帧 dt 封顶 0.05 秒；游戏区藏起来超过 2 秒（专注模式等）就释放 3D 资源，回来再重建
+let hiddenFor=0;
+function loop3d(now,raw){
+  if(document.hidden||!root.offsetParent){hiddenFor+=raw;if(hiddenFor>2)V3D.suspend();return}
+  hiddenFor=0;if(V3D.suspended){V3D.resume();V3D.resize(W,H)}
+  if(!assetsReady)return;
+  if(S.running)S.elapsed=(performance.now()-S.start)/1000;
+  const s=stats();V3D.frame(Math.min(.05,Math.max(0,raw)),s);
+  mood(s);
+  if(now-lastDock>200){lastDock=now;renderDock()}
+}
 
 /* ================= 对外接口 ================= */
 function setOpts(o){
@@ -671,13 +783,14 @@ function end(){
   const s=stats(),win=s.prog>=1;
   game().onEnd?.(win);renderDock();
   setTimeout(()=>alive&&showSettle(s,win),win?1400:600);
-  return {stars:S.stars.reduce((a,b)=>a+b,0),maxCombo:S.maxCombo};
+  return {stars:finalStars(s),maxCombo:S.maxCombo};
 }
-function abort(){if(!S.running)return;S.running=false;S.ended=false;syncChips();resetGame();renderDock()}
+// 作废这一局（页面「结束，不记成绩」、停止演示）：进度、连击、星星清零，同一幅画 / 同一条赛道从头摆好，不弹成绩框，游戏标签马上解锁
+function abort(){if(!S.running)return;Object.assign(S,{running:false,ended:false,typed:'',elapsed:0,combo:0,seg:0,stars:[],segStats:[],missAt:new Set(),recent:[]});syncChips();hideSettle();resetGame(true);renderStars();renderDock()}
 function setGames(list,id){cfg.games=(list||[]).slice();if(id!=null)S.gameId=id;syncChips();if(!S.running){hideSettle();resetGame()}}
-function destroy(){alive=false;try{R.dispose?.()}catch{}}
+function destroy(){alive=false;try{R.dispose?.()}catch{}try{V3D.dispose()}catch{}}
 
-useRenderer(quality==='2d'?'2d':(quality==='gl'||canGL())?'gl':'2d',quality==='auto'&&!canGL()?'浏览器不支持':'');
+useRenderer(...pickRenderer());
 applySkin(skin);
 setGames(opts.games||[],opts.gameId);
 renderStars();renderDock();
@@ -685,6 +798,7 @@ baseLoad=loadAssets().then(()=>{baseReady=true});
 const ready=baseLoad.then(()=>{if(!alive)return;resetGame(true)});
 requestAnimationFrame(loop);
 // three.js 下载完再调用：画面从普通版无缝换成特效版（帧数不够仍会自动退回普通版）
-function upgradeGL(T){if(!T||THREE||!alive)return;THREE=T;if(quality!=='2d'&&canGL())useRenderer('gl');if(assetsReady)requestAnimationFrame(resize)}
-return {upgradeGL,prepare,start,input,end,abort,setGames,setSkin:applySkin,setQuality,resize:()=>resize(),destroy,ready,get gameId(){return S.gameId}};
+function upgradeGL(T){if(!T||THREE||!alive)return;THREE=T;V3D.setTHREE(T);if(!game().is3d&&quality!=='2d'&&!glBroken&&canGL())useRenderer('gl');if(assetsReady)requestAnimationFrame(resize)}
+function setPlayer(name,gender){V3D.setPlayer(name,gender)}
+return {upgradeGL,setPlayer,setVer,get ver(){return ver},prepare,start,input,end,abort,setGames,setSkin:applySkin,setQuality,resize:()=>resize(),destroy,ready,get gameId(){return S.gameId}};
 }

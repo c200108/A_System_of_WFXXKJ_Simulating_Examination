@@ -67,7 +67,16 @@ def test_开练之前先问一声(client, pupil):
     no = client.get("/api/typing/check-student",
                     params={"student_class": pupil["class"], "student_name": "查无此人"}).json()
     assert no["ok"] is False and "学生名单里没有" in no["tip"]
-    assert set(no) == {"ok", "tip"}, "只回对不对，不带任何学生信息"
+    assert set(no) == {"ok", "tip"}, "对不上只回对不对，不带任何学生信息"
+
+
+def test_对上了带回名单里的性别(client, auth, pupil):
+    for g in ("女", ""):
+        res = client.patch(f"/api/students/{pupil['id']}", json={"gender": g}, headers=auth)
+        assert res.status_code == 200, res.text
+        got = client.get("/api/typing/check-student",
+                         params={"student_class": pupil["class"], "student_name": pupil["name"]}).json()
+        assert got["ok"] is True and got["gender"] == g
 
 
 def test_班级下拉只有班级名(client, pupil):

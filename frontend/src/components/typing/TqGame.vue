@@ -23,6 +23,9 @@ const props = defineProps({
   starBase: { type: Number, default: 68 },
   skin: { type: String, default: 'fun' },
   quality: { type: String, default: 'auto' },
+  // 学生姓名、性别（'男' / '女' / 空）：头顶姓名牌、专属配色和 3D 角色形象。性别空着时设置里可以自己选
+  playerName: { type: String, default: '' },
+  playerGender: { type: String, default: '' },
   // 画面右上角的「设置」（画质、界面风格；预览页另有「自动演示」）：测试阶段先开着，正式版可以关掉、只在后台配
   tools: { type: Boolean, default: true }
 })
@@ -67,6 +70,20 @@ const myQuality = ref(local('typingGameQuality'))
 const skinNow = computed(() => mySkin.value || props.skin)
 const qualityNow = computed(() => myQuality.value || props.quality)
 const qualityNote = ref('检测中')
+const QUALITY_NOTE = { gl: '现在是特效版', '2d': '现在是普通版', '3d-high': '现在是 3D 特效版', '3d-low': '现在是 3D 流畅版', vec: '现在是 2D 透视版' }
+// 角色形象：学生资料里有性别就按资料；没有就在设置里选（只记在本机），默认是小熊
+const AVATARS = [
+  { id: 'boy', name: '男生' },
+  { id: 'girl', name: '女生' },
+  { id: '', name: '默认' }
+]
+const myAvatar = ref(local('typingGameAvatar'))
+const hasGender = computed(() => props.playerGender === '男' || props.playerGender === '女' || props.playerGender === 'boy' || props.playerGender === 'girl')
+const genderNow = computed(() => (hasGender.value ? props.playerGender : myAvatar.value))
+function pickAvatar(id) {
+  myAvatar.value = id
+  keep('typingGameAvatar', id)
+}
 const simLv = ref(1)
 const demo = ref(false)
 
@@ -78,7 +95,7 @@ function pickSkin(id) {
 function pickQuality(id) {
   myQuality.value = id
   keep('typingGameQuality', id)
-  if (id !== '2d' && !window.THREE) loadThree().then(T => T && engine?.upgradeGL(T))
+  if (!window.THREE) loadThree().then(T => T && engine?.upgradeGL(T))
   engine?.setQuality(id)
 }
 
@@ -105,8 +122,9 @@ function demoStep() {
   const cpm = props.mode === 'chinese' ? p.zh : p.en
   const t = Array.from(demoTarget)
   const v = Array.from(demoTyped)
-  const last = v.length - 1
-  if (last >= 0 && v[last] !== t[last] && Math.random() < 0.55) v.pop()
+  // 有错字就像学生一样退格改对（偶尔先多敲一个字才发现）
+  const bad = v.some((c, i) => c !== t[i])
+  if (bad && Math.random() < 0.8) v.pop()
   else {
     const i = v.length
     let ch = t[i]
@@ -170,8 +188,13 @@ onMounted(async () => {
     skin: skinNow.value,
     quality: qualityNow.value,
     onQuality: (kind, why) => {
-      qualityNote.value = (kind === 'gl' ? '现在是特效版' : '现在是普通版') + (why ? `（${why}）` : '')
+      qualityNote.value = (QUALITY_NOTE[kind] || '现在是普通版') + (why ? `（${why}）` : '')
     },
+    playerName: props.playerName,
+    playerGender: genderNow.value,
+    // 画面版本：v1 贴图版 / v2 3D 版（默认），学生在画面左下角 ‹ › 切换，记在本机
+    ver: local('typingGameVer') === 'v1' ? 'v1' : 'v2',
+    onVer: v => keep('typingGameVer', v),
     games: props.games
   })
   engine.prepare(settings())
@@ -179,7 +202,8 @@ onMounted(async () => {
   ro = new ResizeObserver(() => engine?.resize())
   ro.observe(root.querySelector('[data-tg="gwrap"]'))
   toolsEl.value = root.querySelector('[data-tg="tools"]')
-  if (qualityNow.value !== '2d' && !window.THREE) {
+  // 三个 3D 游戏在任何画质下都要 three.js（「普通」只是 3D 低配），所以总是在后台下载
+  if (!window.THREE) {
     // 等这个游戏的图先下完再下 three.js，不和图片抢带宽
     await engine.ready
     const THREE = await loadThree()
@@ -190,6 +214,7 @@ onMounted(async () => {
 onUnmounted(() => {
   dead = true
   clearTimeout(simTimer)
+  clearTimeout(playerTimer)
   ro?.disconnect()
   engine?.destroy()
 })
@@ -216,6 +241,21 @@ watch(
   g => engine?.setGames(g),
   { deep: true }
 )
+// 姓名框每敲一个字都会变：停手 0.4 秒再换（换姓名牌、配色要重建 3D 场景），不然边打名字边卡
+let playerTimer = null
+watch(
+  () => [props.playerName, genderNow.value],
+  ([n, g]) => {
+    clearTimeout(playerTimer)
+    playerTimer = setTimeout(() => engine?.setPlayer(n, g), 400)
+  }
+)
+/** 页面上「结束，不记成绩」、练习作废时调用：这一局直接作废复位，不弹成绩框，四个游戏标签马上解锁 */
+function discard() {
+  stopDemo(false)
+  engine?.abort()
+}
+defineExpose({ discard })
 watch(
   () => props.skin,
   k => !mySkin.value && engine?.setSkin(k)
@@ -261,6 +301,11 @@ watch(
         <div class="prow col"><span>界面风格</span>
           <div class="pseg">
             <button v-for="k in SKINS" :key="k.id" type="button" :class="{ on: skinNow === k.id }" @click="pickSkin(k.id)">{{ k.name }}</button>
+          </div>
+        </div>
+        <div v-if="!hasGender" class="prow"><span>角色形象</span>
+          <div class="pseg">
+            <button v-for="a in AVATARS" :key="a.id" type="button" :class="{ on: myAvatar === a.id }" @click="pickAvatar(a.id)">{{ a.name }}</button>
           </div>
         </div>
         <div v-if="DEMO_ON" class="prow"><span>自动演示</span>

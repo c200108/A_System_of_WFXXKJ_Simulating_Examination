@@ -260,3 +260,5 @@
 .tq-pyletters.wrong b { color: rgb(var(--tq-bad-rgb)); }
 .tq-pytip.bad { color: rgb(var(--tq-bad-rgb)); font-weight: 600; }
 .tq-pytip kbd { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--tq-line, #d0d7e2); border-bottom-width: 2px; font-family: inherit; font-size: 13px; text-align: center; }
+
+/* 班级姓名框里的性别（选填）：三个小按钮 */

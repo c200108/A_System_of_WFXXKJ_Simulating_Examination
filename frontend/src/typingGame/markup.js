@@ -4,7 +4,7 @@ export default `
          <!-- 选游戏放在画面外的上方，不挡画面 -->
          <div class="gtop"><div class="pnl gseg" data-tg="gchips" role="tablist" aria-label="选择游戏"></div></div>
          <div class="gview" data-tg="gwrap">
-          <canvas data-tg="cvgl"></canvas><canvas data-tg="cv2d" hidden></canvas>
+          <canvas data-tg="cvgl"></canvas><canvas data-tg="cv2d" hidden></canvas><canvas data-tg="cv3d" hidden></canvas><canvas data-tg="cvvec" hidden></canvas>
           <div class="fx" data-tg="fx"></div>
 
           <!-- 画面右上角：演示、设置按钮（TqGame 用 Vue 放进来） -->
@@ -17,6 +17,9 @@ export default `
 
           <div class="settle" data-tg="settle" hidden></div>
           <div class="loading" data-tg="loading"><div class="spin"></div>素材加载中</div>
+          <!-- 画面左下角：v1（贴图版）/ v2（3D 版）切换，尽量小，练习中锁住 -->
+          <div class="pnl gver" data-tg="gver" title="切换画面版本：v1 贴图版 / v2 3D 版"><button type="button" aria-label="上一版">‹</button><span>v2</span><button type="button" aria-label="下一版">›</button></div>
+          <div class="ghint" data-tg="hint" hidden><b>画藏在黑幕后面</b>点「开始」打字，每打对一个字就揭开一块</div>
          </div>
           <div class="dock" data-tg="dock">
             <div class="gauge">
