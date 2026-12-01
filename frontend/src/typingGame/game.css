@@ -28,7 +28,7 @@
 .gstage .toast .s{color:#ffd84a;font-size:17px;letter-spacing:1px}
 @keyframes tg-tin{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 .gstage .settle{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:rgba(8,10,24,.45);backdrop-filter:blur(2px)}
-.gstage .settle .card2{background:var(--panel);color:var(--fg);border-radius:16px;padding:18px 22px;width:min(92%,380px);box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center;animation:tg-tin2 .35s cubic-bezier(.2,1.4,.4,1)}
+.gstage .settle .card2{background:var(--panel);color:var(--fg);border-radius:16px;padding:18px 22px;width:92%;max-width:380px;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center;animation:tg-tin2 .35s cubic-bezier(.2,1.4,.4,1)}
 @keyframes tg-tin2{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
 .gstage .settle h4{margin:0 0 4px;font-size:19px}
 .gstage .settle .big{font-size:21px;color:var(--gold);letter-spacing:1px;margin:6px 0;white-space:nowrap}
@@ -114,7 +114,7 @@
 .gstage .node.got .st{color:var(--gold)}
 
 .gstage .settle{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:var(--scrim);z-index:6;backdrop-filter:none}
-.gstage .settle .card2{width:min(90%,410px);padding:22px 22px 18px;text-align:center;animation:tg-tin2 .4s cubic-bezier(.2,1.4,.4,1)}
+.gstage .settle .card2{width:90%;max-width:410px;padding:22px 22px 18px;text-align:center;animation:tg-tin2 .4s cubic-bezier(.2,1.4,.4,1)}
 .gstage .settle h4{margin:0 0 4px;font-family:var(--title);font-size:24px;font-weight:700;color:var(--p-fg)}
 .gstage .settle .sub2{font-size:12.5px;color:var(--p-fg2);font-weight:600}
 .gstage .settle .frame.gold{color:#c58b00}.gstage .settle .frame.silver{color:#7d8796}.gstage .settle .frame.bronze{color:#b4642c}
@@ -324,7 +324,7 @@ html.dark .gstage[data-skin=fun]{--p-bg:#1b2232;--p-fg:#e6ecf7;--p-fg2:#93a1bb;-
 .gstage[data-skin=pixel] .settle h4{font-size:24px}
 /* 结束框：整体缩小一点；结束后点画面收起（.peek）看完整画面，再点一下显示 */
 .gstage .settle{cursor:pointer}
-.gstage .settle .card2{width:min(84%,340px);padding:16px 18px 12px;cursor:default}
+.gstage .settle .card2{width:84%;max-width:340px;padding:16px 18px 12px;cursor:default}
 .gstage .settle h4{font-size:21px}
 .gstage[data-skin=fun] .settle h4{font-size:22px}
 .gstage[data-skin=sticker] .settle h4{font-size:25px}

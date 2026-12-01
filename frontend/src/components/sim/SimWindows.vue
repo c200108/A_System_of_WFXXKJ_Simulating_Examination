@@ -773,7 +773,7 @@ setInterval(tick, 20000)
 /* ---------------- 对话框 ---------------- */
 .modal { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.25); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .dlg { background: #ece9d8; border: 3px solid #0054e3; border-top: none; border-radius: 8px 8px 3px 3px; min-width: 300px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4); overflow: hidden; }
-.dlg.wide { width: min(600px, 92%); }
+.dlg.wide { width: 92%; max-width: 600px; }
 .dlg textarea { width: 100%; height: 230px; border: none; border-top: 1px solid #d6d2c0; padding: 8px 10px; font: 13px/1.7 "SimSun", Consolas, monospace; resize: vertical; outline: none; }
 .dlg .pad { padding: 12px; background: #ece9d8; }
 .prow { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #d6d2c0; margin-bottom: 8px; }
@@ -784,7 +784,7 @@ setInterval(tick, 20000)
 .doc pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.8 "SimSun", serif; }
 .dim { color: #8a93a3; }
 .pic { text-align: center; }
-.pic .ph { width: min(320px, 100%); border: 1px solid #ccd4e0; }
+.pic .ph { width: 100%; max-width: 320px; border: 1px solid #ccd4e0; }
 .media { text-align: center; }
 .media .screen { background: #1c1f26; padding: 26px; display: flex; justify-content: center; }
 .media .bar { height: 6px; background: #d6d2c0; margin: 10px 0 6px; }

@@ -1,17 +1,29 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+// 老浏览器补丁（Chrome 69 也能用）：原样内联进 index.html 的 <head>，比页面脚本先跑，见 legacy-shim.js
+const legacyShim = {
+  name: 'legacy-shim',
+  transformIndexHtml(html) {
+    const code = readFileSync(fileURLToPath(new URL('./legacy-shim.js', import.meta.url)), 'utf-8')
+    return html.replace('</title>', () => '</title>\n  <script>' + code + '</script>')
+  }
+}
 
 // 后端地址：默认 8000，端口被占用时用 VITE_API_TARGET 换一个，
 // 例如 set VITE_API_TARGET=http://127.0.0.1:8001 && npm run dev
 const target = process.env.VITE_API_TARGET || 'http://127.0.0.1:8000'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), legacyShim],
   build: {
-    // 机房 Win7 上是 360、老版 Chrome（109 及以下，有的才 7x）：脚本和样式都按 Chrome 70 降级，
-    // 新语法（?. ?? 等）和新 CSS 写法（inset 等）由打包工具自动改成老浏览器认得的写法
-    target: ['chrome70', 'edge79', 'firefox68', 'safari12'],
-    cssTarget: ['chrome70', 'edge79', 'firefox68', 'safari12'],
+    // 机房 Win7 上是 360、老版 Chrome（109 及以下，实测有的才 69）：脚本和样式都按 Chrome 69 降级，
+    // 新语法（?. ?? 等）和新 CSS 写法（inset 等）由打包工具自动改成老浏览器认得的写法；
+    // 新接口（globalThis 等）和弹性布局 gap 由 legacy-shim.js 补
+    target: ['chrome69', 'edge79', 'firefox68', 'safari12'],
+    cssTarget: ['chrome69', 'edge79', 'firefox68', 'safari12'],
     // 机房里五十台机器同时开考，首屏体积就是五十份流量。把第三方库拆出来
     // 单独成块：它们的内容几乎不变，浏览器缓存一次能用很久，
     // 以后改业务代码只会让业务那一块的指纹变，库那几块继续命中缓存。
