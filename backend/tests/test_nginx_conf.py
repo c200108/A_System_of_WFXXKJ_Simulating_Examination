@@ -144,3 +144,14 @@ def test_问额度的子请求不受全站30m上限():
     for loc in ("location = /_cloud_gate {", "location = /_cloud_gate_other {"):
         block = text.split(loc, 1)[1].split("}", 1)[0]
         assert "client_max_body_size 0;" in block, loc
+
+
+def test_在线编辑office_转给onlyoffice_它不在也不影响前端启动():
+    """onlyoffice 默认不启动（compose profile office），所以同样放进变量现查；WebSocket 要能升级。"""
+    text = _cloud()
+    assert "proxy_pass http://onlyoffice" not in text
+    assert "set $onlyoffice_upstream http://onlyoffice:80;" in text
+    block = text.split("location ^~ /office/ {", 1)[1].split("location @office_down", 1)[0]
+    assert "proxy_pass $onlyoffice_upstream;" in block and "rewrite ^/office(/.*)$ $1 break;" in block
+    assert "proxy_set_header Upgrade $http_upgrade;" in block
+    assert "X-Forwarded-Host $http_host/office" in block

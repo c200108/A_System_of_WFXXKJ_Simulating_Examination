@@ -79,6 +79,9 @@ services:
       OPENLIST_URL: http://openlist:5244/cloud
       OPENLIST_ADMIN_PASSWORD: ${OPENLIST_ADMIN_PASSWORD:-}
       CLOUD_STORAGE_DIR: /cloud-storage
+      # 云盘里在线编辑 Office（2.33.0，可选）：下面 onlyoffice 服务开着才有用，没开时后端探不到它就当没有
+      ONLYOFFICE_URL: http://onlyoffice
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
       TZ: Asia/Shanghai
     volumes:
       # 个人云盘根目录：后端在这里给老师建文件夹、量用量、看磁盘还剩多少
@@ -167,5 +170,43 @@ services:
       # 云盘根目录。想放别的盘就在 .env 里写 CLOUD_STORAGE_DIR=/data/cloud（后端那条挂载会跟着变）
       - ${CLOUD_STORAGE_DIR:-/home/WFXXKJ_ExamSystem_CloudStorage}:/cloud-storage
 
+  # 云盘里在线编辑 Word / Excel / PPT（2.33.0）：开源的 OnlyOffice 文档服务器（社区版）。
+  # **默认不启动**：它要 2～4 GB 内存、镜像 3～4 GB。要用就在 .env 里加一行 COMPOSE_PROFILES=office，
+  # 再 sudo docker compose up -d。后端探到它在，云盘里 docx / xlsx / pptx 的预览方式就多一项「在线编辑」。
+  # 网页经 nginx 的 /office/ 访问它（frontend/nginx/cloud.conf），取文件、存回云盘走容器之间直连（services/office.py）。
+  # 字体：镜像里已装好一套开源中英文字体（思源宋体/黑体、文鼎楷体、和 Arial/Calibri 等同字宽的英文字体）；
+  # 要和 Windows 上一模一样，把正版 Windows 的 C:\Windows\Fonts 里的字体拷进 data/office-fonts/ 再重启它。
+  onlyoffice:
+    # 官方镜像 + 一套开源中英文字体，见 office/Dockerfile
+    build:
+      context: ./office
+      args:
+        REGISTRY: ${REGISTRY:-docker.io}
+    profiles: ["office"]
+    restart: always
+    logging: *default-logging
+    environment:
+      JWT_ENABLED: "true"
+      JWT_HEADER: Authorization
+      JWT_IN_BODY: "true"
+      # 要从后端容器（内网地址）取文件、存文件，OnlyOffice 默认不许访问内网地址
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
+      # 只用来推出 JWT 密钥（和后端 services/office.py 的 ds_secret 同一个算法）
+      EXAM_SECRET: ${JWT_SECRET:?请先在 .env 里设置 JWT_SECRET}
+      TZ: Asia/Shanghai
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        S="$${ONLYOFFICE_JWT_SECRET:-}"
+        [ -n "$$S" ] || S="$$(printf 'wfxx-onlyoffice:%s' "$$EXAM_SECRET" | sha256sum | cut -c1-32)"
+        export JWT_SECRET="$$S"
+        unset EXAM_SECRET
+        exec /app/ds/run-document-server.sh
+    volumes:
+      - office_cache:/var/lib/onlyoffice
+      - ./data/office-fonts:/usr/share/fonts/truetype/custom:ro
+
 volumes:
   db_data:
+  office_cache:

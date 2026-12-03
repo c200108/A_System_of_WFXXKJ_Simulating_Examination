@@ -399,3 +399,9 @@ def test_全校共享_列出别的老师的分享并标出共享者(client, auth
         assert cloud._brand_values(db)["share_preview"] == "true"
     client.put(f"/api/cloud/admin/users/{a}", json={"quota_gb": 0}, headers=auth)
     client.put(f"/api/cloud/admin/users/{b}", json={"quota_gb": 0}, headers=auth)
+
+
+def test_云盘页面给ExcelJS打补丁_xlsx预览不空白():
+    """openpyxl 写的 xlsx 用绝对路径 /xl/worksheets/... 指向工作表，ExcelJS 读出 0 个工作表、预览一片空白（2.32.2）。"""
+    head = cloud.HEAD_SCRIPT % {"prefix": cloud.TOKEN_KEY_PREFIX, "color": "#409eff"}
+    assert "Object.defineProperty(window, 'ExcelJS'" in head and "workbookRels" in head

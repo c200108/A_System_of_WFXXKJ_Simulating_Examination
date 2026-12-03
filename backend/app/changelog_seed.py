@@ -49,6 +49,21 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "2.33.0",
+        date(2026, 12, 3),
+        [
+            ("Added", "个人云盘里在线编辑 Word、Excel、PPT（可选功能）：接开源的 OnlyOffice 文档服务器，云盘里点开 docx / xlsx / pptx，在预览方式里选「在线编辑（OnlyOffice）」就是完整的编辑器（中文界面），不用下载。按 Ctrl+S 或关掉页面后自动存回云盘原位置，照样计入空间额度；几位老师可以同时编辑同一个文件。doc / xls / ppt 老格式只能查看。只能编辑自己云盘里的文件。"),
+            ("Changed", "OnlyOffice 要 2～4 GB 内存，默认不启动：在 .env 里加一行 COMPOSE_PROFILES=office 再 sudo docker compose up -d 才开启，平台探到它在就自动出现「在线编辑」。镜像里装好了一套开源中英文字体（思源宋体 / 黑体、文鼎楷体、文泉驿，以及和 Arial、Times New Roman、Calibri、Cambria 字宽一致的英文字体），Word 文档换行、页数和 Office 里一致；要一模一样，把正版 Windows 的字体拷进 data/office-fonts/ 再重启 onlyoffice。云盘预览方式里去掉了微软、谷歌的在线查看（要从公网取文件，学校服务器上用不了，还会把文件交给外面）。"),
+        ],
+    ),
+    (
+        "2.32.2",
+        date(2026, 12, 3),
+        [
+            ("Fixed", "个人云盘里在线预览 xlsx 表格一片空白：用 Python（openpyxl）生成的表格——包括本平台导出的成绩、名单——内部用绝对路径指向工作表，云盘的「XLS 预览器」读不出工作表。现在云盘页面会先把这一处纠正过来再显示，Excel、WPS 做的表格不受影响。"),
+        ],
+    ),
+    (
         "2.32.1",
         date(2026, 12, 1),
         [
