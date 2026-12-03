@@ -164,6 +164,9 @@ HEAD_SCRIPT = r"""<script>
   .wfxx-back { position: fixed; left: 16px; bottom: 16px; z-index: 1000; padding: 6px 14px; border-radius: 999px;
     font-size: 13px; text-decoration: none; color: #fff; background: %(color)s; box-shadow: 0 2px 8px rgba(0,0,0,.18); opacity: .92; }
   .wfxx-back:hover { opacity: 1; }
+  /* XLS 预览器（2.33.1）：表格所在的滚动框高度写的是 100%%，可它外面那层没定高，框跟着表格一起长，
+     整张表冲出预览框。这里给它定成预览框的高度（70vh），表格在框里上下左右滚动。 */
+  div[style*="padding-top:50px"][style*="overflow:auto"] { height: calc(70vh - 16px) !important; box-sizing: border-box; }
   .wfxx-share-btn { position: fixed; left: 16px; bottom: 56px; z-index: 1000; padding: 6px 14px; border-radius: 999px;
     font-size: 13px; text-decoration: none; color: %(color)s; background: #fff; border: 1px solid %(color)s;
     box-shadow: 0 2px 8px rgba(0,0,0,.12); }

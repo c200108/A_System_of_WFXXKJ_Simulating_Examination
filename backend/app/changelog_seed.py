@@ -49,6 +49,13 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "2.33.1",
+        date(2026, 12, 3),
+        [
+            ("Fixed", "个人云盘里预览 xlsx 表格时，长表格冲出预览框、盖到页面下面：表格现在固定在预览框里，上下左右滚动查看。"),
+        ],
+    ),
+    (
         "2.33.0",
         date(2026, 12, 3),
         [
