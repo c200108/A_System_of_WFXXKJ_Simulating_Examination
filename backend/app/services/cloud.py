@@ -126,6 +126,33 @@ HEAD_SCRIPT = r"""<script>
       if (location.pathname === before && dec(before) !== dec(want)) location.href = want;
     }, 800);
   }, true);
+  /* xlsx 预览一片空白（2.32.2）：openpyxl（本平台导出的表格也是它写的）存的 xlsx 用绝对路径 /xl/worksheets/... 指向工作表，
+     OpenList 的「XLS 预览器」用的 ExcelJS 认不出，读出 0 个工作表。Excel、WPS 打开都正常。
+     ExcelJS 一从 CDN 加载进来就给它补上：把这种绝对路径改成它认的相对路径。 */
+  function fixExcel(E) {
+    try {
+      var PX = Object.getPrototypeOf(new E.Workbook().xlsx);
+      if (!PX || PX.__wfxx || typeof PX.reconcile !== 'function') return;
+      var orig = PX.reconcile;
+      PX.reconcile = function (m) {
+        ((m && m.workbookRels) || []).forEach(function (rel) {
+          if (rel && typeof rel.Target === 'string' && rel.Target.charAt(0) === '/') {
+            rel.Target = rel.Target.replace(/^\/xl\//, '').replace(/^\//, '');
+          }
+        });
+        return orig.apply(this, arguments);
+      };
+      PX.__wfxx = 1;
+    } catch (e) {}
+  }
+  var excel;
+  try {
+    Object.defineProperty(window, 'ExcelJS', {
+      configurable: true,
+      get: function () { return excel },
+      set: function (v) { excel = v; if (v) fixExcel(v) }
+    });
+  } catch (e) {}
   S.clear = function () {
     if (!mine(this)) return c.call(this);
     for (var i = this.length - 1; i >= 0; i--) { var k = this.key(i); if (k && k.indexOf(P) === 0) r.call(this, k) }
@@ -431,6 +458,9 @@ def _brand_values(db: Session) -> dict[str, str]:
         "robots_txt": "User-agent: *\nDisallow: /",
         # 分块上传走 /api/fs/multipart/，那条路 nginx 不放行（配额管不住）；关了网页就走普通上传
         "multipart_enabled": "false",
+        # 预览方式（2.33.0）：去掉微软、谷歌的在线查看（它们要从公网取文件，学校服务器上用不了，还会把文件交给外面）；
+        # 开了 OnlyOffice 就加一项「在线编辑」，见 services/office.py
+        "iframe_previews": _iframe_previews(),
         # 全校共享（2.25.6）走的是 OpenList 的分享链接：分享页默认只能下载，打开在线预览，课件点开就能看
         "share_preview": "true",
         "share_archive_preview": "true",
@@ -439,6 +469,18 @@ def _brand_values(db: Session) -> dict[str, str]:
         "customize_head": HEAD_SCRIPT % {"prefix": TOKEN_KEY_PREFIX, "color": color},
         "customize_body": BODY_HTML,
     }
+
+
+def _iframe_previews() -> str:
+    from . import office
+
+    prev = {
+        "pdf": {"PDF.js": "https://res.oplist.org/pdf.js/web/viewer.html?file=$e_url"},
+        "epub": {"EPUB.js": "https://res.oplist.org/epub.js/viewer.html?url=$e_url"},
+    }
+    if office.available():
+        prev.update(office.preview_entry())
+    return office.dumps(prev)
 
 
 def apply_branding(db: Session) -> None:
@@ -874,6 +916,10 @@ def scan(db: Session) -> None:
     """量每位老师的实际用量，超没超额变了就改 OpenList 里的权限；顺带把账号状态对一遍账。"""
     ol = client()
     ensure_setup(db)
+    try:
+        apply_branding(db)        # OnlyOffice 后来才开 / 关掉了：预览方式里的「在线编辑」跟着出现 / 消失
+    except CloudError as e:
+        log.warning("云盘设置没更新：%s", e)
     users = ol.users()
     for acc in db.scalars(select(CloudAccount)):
         user = db.get(User, acc.user_id)

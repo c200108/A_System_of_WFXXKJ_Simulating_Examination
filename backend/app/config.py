@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     # openlist 容器里也挂在同一个路径，两边说的文件夹才是同一个
     cloud_storage_dir: str = "/cloud-storage"
 
+    # 云盘里在线编辑 Office（2.33.0，见 services/office.py）。onlyoffice 容器的内网地址，留空 = 不启用；
+    # 填了也要容器真的在（compose 里它默认不启动），后端探到它在才会出现「在线编辑」
+    onlyoffice_url: str = ""
+    # OnlyOffice 的 JWT 密钥。不填就由 JWT_SECRET 推出来（compose 里 onlyoffice 容器用同一个算法）
+    onlyoffice_jwt_secret: str = ""
+    # 浏览器经 nginx 访问 OnlyOffice 的路径前缀（frontend/nginx/cloud.conf 里的 /office/）
+    onlyoffice_public_path: str = "/office"
+    # OnlyOffice 容器回头找后端（取文件、存回来）用的地址：compose 网络里的 backend
+    office_backend_url: str = "http://backend:8000"
+
     admin_username: str = "admin"
     admin_password: str = "admin123"
     admin_name: str = "系统管理员"

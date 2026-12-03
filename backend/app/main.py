@@ -14,6 +14,7 @@ from .routers import (
     client_export,
     client_update,
     cloud,
+    office,
     community,
     config,
     data_apis,
@@ -121,6 +122,7 @@ app.include_router(data_apis.router)  # 教师端「API」板块：老师建接�
 app.include_router(hook.router)  # 第三方教学网页往 API 里送数据，认每个 API 自己的密钥
 app.include_router(insight.router)
 app.include_router(cloud.router)  # 个人云盘（2.25.0）：OpenList，每位老师一块空间
+app.include_router(office.router)  # 云盘里在线编辑 Word / Excel / PPT（2.33.0，OnlyOffice，可选）
 app.include_router(system.router)  # 系统管理员：备份导出导入、一键更新（交给宿主机的主机助手）  # 学生学情：考试、排名、打字、第三方网页数据
 
 
