@@ -128,6 +128,12 @@ if ($needGenerate) {
 # 由 一键部署.bat 生成于 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 # 本文件含明文口令，不要提交进 Git，也不要发给别人。
 
+# 拉镜像先走 Docker Hub 官方，连续两次失败后第 3 次改用阿里云镜像加速器。
+REGISTRY=docker.io
+# 阿里云镜像加速器地址（https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制，
+# 形如 xxxxxxxx.mirror.aliyuncs.com）。留空 = 官方源两次失败就停下。
+ALIYUN_MIRROR=
+
 MYSQL_ROOT_PASSWORD=$(New-Secret 20)
 MYSQL_DATABASE=exam
 MYSQL_USER=exam
@@ -168,14 +174,48 @@ if ($busy) {
 
 # ---------------------------------------------------------------- 4 构建
 Step "[4/6] 构建并启动（首次要下载约 1GB，需要几分钟）..."
-Say "      国内网络拉镜像容易中断，失败会自动重试。"
+Say "      先从 Docker Hub 官方拉，失败两次后第 3 次改用阿里云镜像加速器。"
+
+# 规则同 scripts/lib-images.sh：第 1、2 次 Docker Hub 官方，第 3 次阿里云镜像加速器
+# （.env 的 ALIYUN_MIRROR），三次都失败才停。从阿里云拉的镜像重新打成 docker.io/... 的名字。
+$aliyun = "$($cfg.ALIYUN_MIRROR)".Trim() -replace '^https?://', '' -replace '/$', ''
+$env:REGISTRY = "docker.io"
+$official = @(docker compose config --images 2>$null | Where-Object { $_ -like "docker.io/*" } | Sort-Object -Unique)
 
 $built = $false
 for ($i = 1; $i -le 3; $i++) {
+    if ($i -lt 3) { $src = "docker.io"; $label = "Docker Hub 官方" }
+    elseif ($aliyun) { $src = $aliyun; $label = "阿里云镜像加速器 $aliyun" }
+    else {
+        Warn "官方源两次都没拉成；.env 里没填 ALIYUN_MIRROR，第 3 次（阿里云）跳过"
+        break
+    }
     Say ""
-    Say "      第 $i 次尝试..."
-    docker compose up -d --build
-    if ($LASTEXITCODE -eq 0) { $built = $true; break }
+    Say "      第 $i 次尝试（$label）..."
+    $okAll = $true
+    foreach ($img in $official) {
+        docker image inspect $img *> $null
+        if ($LASTEXITCODE -eq 0) { continue }
+        if ($src -eq "docker.io") {
+            docker pull $img
+            if ($LASTEXITCODE -ne 0) { $okAll = $false; break }
+        } else {
+            $m = "$src/" + $img.Substring("docker.io/".Length)
+            docker pull $m
+            if ($LASTEXITCODE -ne 0) { $okAll = $false; break }
+            docker tag $m $img
+        }
+    }
+    if ($okAll) {
+        $env:REGISTRY = $src
+        docker compose build
+        $okAll = ($LASTEXITCODE -eq 0)
+        $env:REGISTRY = "docker.io"
+    }
+    if ($okAll) {
+        docker compose up -d
+        if ($LASTEXITCODE -eq 0) { $built = $true; break }
+    }
     if ($i -lt 3) {
         Warn "这次没成功（多半是拉镜像中断），10 秒后重试"
         Start-Sleep -Seconds 10
@@ -183,14 +223,11 @@ for ($i = 1; $i -le 3; $i++) {
 }
 if (-not $built) {
     Die @"
-镜像构建失败，试了 3 次。
+镜像拉取 / 构建失败：Docker Hub 官方试了 2 次，阿里云镜像加速器试了 1 次（没填就跳过）。
 
-  最常见原因是拉取 Docker Hub 超时。配一个国内镜像加速再试：
-    Docker Desktop → Settings → Docker Engine，加入这一段后 Apply & Restart
-
-    { "registry-mirrors": ["https://docker.m.daocloud.io"] }
-
-  然后重新双击本脚本。
+  在 .env 里填上你的阿里云镜像加速器地址，然后重新双击本脚本：
+    ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
+  （https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制）
 "@
 }
 Ok "容器已启动"

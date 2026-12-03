@@ -1,5 +1,5 @@
-# 镜像仓库地址可换。国内有些加速站只能显式写前缀，当不了透明加速器，
-# 那种情况下用 REGISTRY=docker.m.daocloud.io 之类即可，不必改这个文件。
+# 基础镜像仓库默认 Docker Hub 官方；拉不动时 scripts/lib-images.sh 第 3 次会把
+# REGISTRY 换成阿里云镜像加速器地址，不必改这个文件。
 ARG REGISTRY=docker.io
 FROM ${REGISTRY}/library/python:3.12-slim
 

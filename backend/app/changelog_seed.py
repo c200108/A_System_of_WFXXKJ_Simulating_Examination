@@ -49,6 +49,13 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "2.33.2",
+        date(2026, 12, 3),
+        [
+            ("Changed", "拉 Docker 镜像只用两处：先 Docker Hub 官方（docker.io）试两次，都失败第 3 次改用阿里云镜像加速器（地址填在 .env 的 ALIYUN_MIRROR，形如 xxxxxxxx.mirror.aliyuncs.com），三次都失败才停下。一键部署、ZIP 升级、网页「系统更新」都按这个规则走；docker.1ms.run、DaoCloud 等第三方镜像站全部去掉，setup-docker-cn.sh 改为清掉 daemon.json 里的第三方加速站。从阿里云拉的镜像会重新打成官方名字，容器不会因为换源而重建。升级命令改为 git pull && sudo ./deploy.sh。"),
+        ],
+    ),
+    (
         "2.33.1",
         date(2026, 12, 3),
         [
