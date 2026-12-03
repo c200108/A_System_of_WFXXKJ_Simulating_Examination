@@ -65,9 +65,8 @@ cd "$PROJECT_DIR" || die "进不去项目目录"
 
 # ---------------------------------------------------------------- 2 Docker
 step "[2/3] 准备 Docker 环境..."
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
-   && docker info 2>/dev/null | grep -q "Registry Mirrors"; then
-    ok "Docker 与镜像加速都已就绪，跳过"
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    ok "Docker 已就绪，跳过"
 else
     bash scripts/setup-docker-cn.sh || die "Docker 环境准备失败，看上面的提示。"
 fi
@@ -80,4 +79,4 @@ bash deploy.sh
 
 echo
 echo "项目目录：$PROJECT_DIR"
-echo "以后升级：cd $PROJECT_DIR && git pull && docker compose up -d --build"
+echo "以后升级：cd $PROJECT_DIR && git pull && sudo ./deploy.sh"

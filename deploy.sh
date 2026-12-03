@@ -35,33 +35,9 @@ docker compose version >/dev/null 2>&1 || die "缺少 docker compose 插件（v2
       安装：sudo bash scripts/setup-docker-cn.sh  （国内服务器用这个）"
 ok "Docker 就绪  $(docker --version | sed 's/Docker version //')"
 
-# 国内服务器直连 Docker Hub 基本拉不动，先确认镜像源是通的，
-# 免得等构建到一半才失败、白等好几分钟。
-# REGISTRY 可能写在 .env 里（compose 会自己读），这里提前看一眼，
-# 否则第 1 步会误报「没有配置镜像加速」。
-if [ -z "${REGISTRY:-}" ] && [ -f .env ]; then
-    REGISTRY="$(grep -E '^[[:space:]]*REGISTRY[[:space:]]*=' .env 2>/dev/null \
-        | head -1 | cut -d= -f2- | tr -d '[:space:]')"
-fi
-
-if [ -n "${REGISTRY:-}" ] && [ "$REGISTRY" != "docker.io" ]; then
-    ok "使用指定的镜像仓库  $REGISTRY"
-    # 这种仓库通常要先 docker login，没登录的话构建时才会失败，提前提醒
-    LOGGED_IN=0
-    for cfg in /root/.docker/config.json "${HOME}/.docker/config.json"; do
-        grep -q "$REGISTRY" "$cfg" 2>/dev/null && LOGGED_IN=1
-    done
-    if [ "$LOGGED_IN" = 0 ]; then
-        warn "没检测到 $REGISTRY 的登录凭证。若该仓库需要鉴权，先执行："
-        warn "  docker login $REGISTRY"
-    fi
-elif docker info 2>/dev/null | grep -q "Registry Mirrors"; then
-    ok "已配置镜像加速  $(docker info 2>/dev/null | grep -A1 'Registry Mirrors' | tail -1 | tr -d ' ')"
-else
-    warn "没有配置镜像加速，将直连 Docker Hub"
-    warn "国内服务器多半拉不动。若下一步卡住或超时，先跑："
-    warn "  sudo bash scripts/setup-docker-cn.sh"
-fi
+# 拉镜像的规则见 scripts/lib-images.sh：先官方 docker.io 两次，第 3 次阿里云镜像加速器。
+. "$ROOT/scripts/lib-images.sh"
+warn_daemon_mirrors
 
 # ---------------------------------------------------------------- 2 配置
 step "[2/6] 准备配置文件..."
@@ -172,9 +148,11 @@ if [ "$NEED_GENERATE" = 1 ]; then
 # 由 deploy.sh 生成于 $(date '+%F %T')
 # 本文件含明文口令，不要提交进 Git，也不要发给别人。
 
-# 拉镜像走哪个仓库。国内服务器直连 Docker Hub 基本拉不动，默认用国内镜像源。
-# 能直连的机器改成 docker.io 即可。
-REGISTRY=${REGISTRY:-docker.1ms.run}
+# 拉镜像先走 Docker Hub 官方，连续两次失败后第 3 次改用阿里云镜像加速器。
+REGISTRY=docker.io
+# 阿里云镜像加速器地址（https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制，
+# 形如 xxxxxxxx.mirror.aliyuncs.com）。留空 = 官方源两次失败就停下。
+ALIYUN_MIRROR=${ALIYUN_MIRROR:-}
 
 MYSQL_ROOT_PASSWORD=$(gen 20)
 MYSQL_DATABASE=exam
@@ -236,62 +214,19 @@ fi
 
 # ---------------------------------------------------------------- 4 构建
 step "[4/6] 构建并启动（首次要下载约 1GB，需要几分钟）..."
-echo "      国内网络拉镜像容易中断，失败会自动重试。"
+echo "      先从 Docker Hub 官方拉，失败两次后第 3 次改用阿里云镜像加速器。"
 
-BUILT=0
-BUILD_LOG="$(mktemp)"
-trap 'rm -f "$BUILD_LOG"' EXIT
+normalize_registry_in_env
+build_images || die "镜像拉取 / 构建失败：Docker Hub 官方试了 2 次，阿里云镜像加速器试了 1 次（没填就跳过）。
 
-for i in 1 2 3; do
-    echo
-    echo "      第 $i 次尝试..."
-    if docker compose up -d --build 2>&1 | tee "$BUILD_LOG" | sed 's/^/        /'; then
-        BUILT=1; break
-    fi
+      1. .env 里填上你的阿里云镜像加速器地址再重跑 ./deploy.sh：
+           ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
+         （https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制。
+          阿里云说明这个加速器现在只对阿里云上的服务器开放。）
+      2. 或者让服务器能直连 Docker Hub（比如临时挂代理）后重跑。"
 
-    # 有些失败重试一百次也没用，识别出来就别白等。
-    # 最典型的是镜像加速站的域名已经不存在了（站点关停），DNS 直接解析失败。
-    if grep -q "no such host" "$BUILD_LOG"; then
-        DEAD="$(grep -o 'lookup [^ ]*' "$BUILD_LOG" | head -1 | cut -d' ' -f2)"
-        die "镜像加速站 ${DEAD:-（见上面日志）} 的域名解析不了，这个站已经没了。
-
-      国内公共加速站关停很频繁，换一个：
-
-        sudo bash scripts/setup-docker-cn.sh
-
-      它会逐个实测候选站，只写入真正能用的，并备份你现有的 daemon.json。
-
-      要手动指定也行：
-
-        sudo tee /etc/docker/daemon.json > /dev/null <<'"'"'EOF'"'"'
-        { \"registry-mirrors\": [\"https://docker.1ms.run\"] }
-        EOF
-        sudo systemctl restart docker"
-    fi
-
-    if grep -qE "unauthorized|authentication required" "$BUILD_LOG"; then
-        die "镜像仓库要求认证，多半是加速站限制了匿名拉取。换一个：
-        sudo bash scripts/setup-docker-cn.sh"
-    fi
-
-    [ "$i" -lt 3 ] && { warn "这次没成功，10 秒后重试"; sleep 10; }
-done
-[ "$BUILT" = 1 ] || die "镜像构建失败，试了 3 次。
-
-      国内服务器最常见的原因是拉不动 Docker Hub。跑这个脚本会自动
-      装好 Docker 并逐个实测国内加速站，只写入真正能用的：
-
-        sudo bash scripts/setup-docker-cn.sh
-
-      如果加速站全都不通（现在关停很频繁），申请一个阿里云专属加速器
-      （免费，需账号，在 https://cr.console.aliyun.com 的「镜像加速器」里），
-      然后：
-
-        DOCKER_MIRROR=https://你的ID.mirror.aliyuncs.com sudo -E bash scripts/setup-docker-cn.sh
-
-      要是那个站只能当仓库前缀用、当不了透明加速器，就改用：
-
-        REGISTRY=那个站的域名 ./deploy.sh"
+REGISTRY=docker.io docker compose up -d 2>&1 | sed 's/^/        /'
+[ "${PIPESTATUS[0]}" = 0 ] || die "容器启动失败，看上面的日志：docker compose logs --tail=60"
 ok "容器已启动"
 
 # ---------------------------------------------------------------- 5 等待就绪

@@ -123,7 +123,7 @@ def notes(version: str, peers: list, repo_url: str, tag: str, commit: str,
     lines = section(version, "学生端")
     for peer in peers:
         lines += section(peer, "同期服务端")
-        lines += ["> 服务器要一起升级：`git pull && sudo docker compose up -d --build`", ""]
+        lines += ["> 服务器要一起升级：`git pull && sudo ./deploy.sh`", ""]
     lines += ["## 下载哪一个", "", "| 文件 | 适用 |", "|---|---|"]
     for _, suffix, label in VARIANTS:
         lines.append(f"| `exam-client-{version}-{suffix}.exe` | {label} |")

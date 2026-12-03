@@ -5,11 +5,14 @@
 #
 # 做三件事：
 #   1. 用阿里云 apt 源装 Docker（官方 get.docker.com 在国内经常连不上）
-#   2. 逐个探测国内镜像加速站，把**实际可用的**写进 /etc/docker/daemon.json
-#   3. 拉一个小镜像验证确实能用
+#   2. 清掉 /etc/docker/daemon.json 里的 registry-mirrors（第三方镜像加速站），
+#      让拉镜像先走 Docker Hub 官方（原文件先备份）
+#   3. 验证能不能拉镜像：先官方 docker.io 两次，第 3 次阿里云镜像加速器
 #
-# 国内的公共加速站关停、限流很频繁，所以这里不写死某一个，而是当场测。
-# 全都不通时会告诉你怎么申请阿里云专属加速器（最稳，但要账号）。
+# 本项目拉镜像的规则（见 scripts/lib-images.sh）：先 docker.io 官方两次，
+# 第 3 次改用阿里云镜像加速器（.env 里的 ALIYUN_MIRROR），不用其他第三方站。
+# 验证阿里云那一步可以这样传地址：
+#   ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com sudo -E bash scripts/setup-docker-cn.sh
 
 set -uo pipefail
 
@@ -58,106 +61,62 @@ else
     ok "已安装  $(docker --version | sed 's/Docker version //')"
 fi
 
-# ---------------------------------------------------------------- 2 探测加速站
-step "[2/4] 探测可用的镜像加速站..."
-echo "      逐个真实拉取小镜像验证，只写入确实能拉下来的（每个最多 90 秒）。"
+# ---------------------------------------------------------------- 2 清掉第三方加速站
+step "[2/3] 检查 /etc/docker/daemon.json..."
 
-# docker.1ms.run 排第一：2026-09 实测可用，作为默认首选。
-# 后面几个是备选，前面的不通时自动往下试。
-CANDIDATES=(
-    "https://docker.1ms.run"
-    "https://docker.m.daocloud.io"
-    "https://docker.1panel.live"
-    "https://hub.rat.dev"
-    "https://docker.nju.edu.cn"
-    "https://mirror.ccs.tencentyun.com"   # 腾讯云机器内网专用，非腾讯云会失败
-)
-
-# 允许用环境变量追加自己的专属加速器：
-#   DOCKER_MIRROR=https://xxxx.mirror.aliyuncs.com sudo -E bash scripts/setup-docker-cn.sh
-if [ -n "${DOCKER_MIRROR:-}" ]; then
-    CANDIDATES=("$DOCKER_MIRROR" "${CANDIDATES[@]}")
-    echo "      已把你指定的 $DOCKER_MIRROR 排在最前面"
+DJ=/etc/docker/daemon.json
+if [ -f "$DJ" ] && grep -q '"registry-mirrors"' "$DJ"; then
+    cp "$DJ" "$DJ.bak.$(date +%s)"
+    warn "原配置已备份为 $DJ.bak.*"
+    if command -v python3 >/dev/null 2>&1 && python3 - "$DJ" <<'PYEOF'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d.pop("registry-mirrors", None)
+json.dump(d, open(p, "w"), indent=2)
+PYEOF
+    then
+        ok "已去掉 registry-mirrors（第三方镜像加速站）"
+        systemctl daemon-reload
+        systemctl restart docker || die "Docker 重启失败，检查 $DJ 语法（备份在 $DJ.bak.*）"
+        sleep 3
+        ok "Docker 已重启"
+    else
+        die "没能自动改 $DJ（缺 python3 或文件不是合法 JSON）。
+      手动打开它，删掉 \"registry-mirrors\" 那一项，再 sudo systemctl restart docker"
+    fi
+else
+    ok "没有配置第三方镜像加速站，拉镜像直接走 Docker Hub 官方"
 fi
 
-# 只测 /v2/ 端点是不够的：有的站能返回元数据，实际镜像层却重定向到
-# CloudFront 之类的国外 CDN，照样拉不下来。所以这里直接拿显式前缀真拉一次
-# hello-world（几十 KB），端到端验证。
-WORKING=()
-for m in "${CANDIDATES[@]}"; do
-    host="${m#https://}"; host="${host#http://}"; host="${host%/}"
-    printf "      测试 %-28s " "$host"
-
-    if timeout 90 docker pull "${host}/library/hello-world" >/dev/null 2>&1; then
-        echo -e "${C_GREEN}可用${C_OFF}"
-        WORKING+=("$m")
-        docker rmi "${host}/library/hello-world" >/dev/null 2>&1 || true
-    else
-        echo "拉取失败"
+# ---------------------------------------------------------------- 3 验证
+step "[3/3] 拉取测试镜像验证..."
+PULLED=0
+for i in 1 2; do
+    echo "      第 $i 次：Docker Hub 官方（docker.io）"
+    if timeout 120 docker pull docker.io/library/hello-world >/dev/null 2>&1; then
+        PULLED=1; ok "官方源可用"; break
     fi
 done
-
-if [ ${#WORKING[@]} -eq 0 ]; then
-    die "所有加速站都不通。
-
-      最稳的办法是申请阿里云专属加速器（免费，需要阿里云账号）：
-        1. 登录 https://cr.console.aliyun.com
-        2. 左侧「镜像工具 → 镜像加速器」，复制你的专属地址
-        3. 重新运行：
-           DOCKER_MIRROR=https://你的ID.mirror.aliyuncs.com sudo -E bash $0
-
-      如果这台机器就在阿里云/腾讯云上，用厂商的内网加速地址更快。
-
-      注意：有的站能返回镜像元数据、看着像通的，但镜像层会重定向到
-      CloudFront 等国外 CDN，实际拉不下来。所以这里用真实拉取来判断，
-      而不是只 ping 一下接口。"
+if [ "$PULLED" = 0 ]; then
+    M="${ALIYUN_MIRROR:-}"; M="${M#https://}"; M="${M#http://}"; M="${M%/}"
+    if [ -n "$M" ]; then
+        echo "      第 3 次：阿里云镜像加速器 $M"
+        if timeout 120 docker pull "$M/library/hello-world" >/dev/null 2>&1; then
+            PULLED=1; ok "官方源拉不动，阿里云镜像加速器可用（部署时第 3 次会用它）"
+            docker rmi "$M/library/hello-world" >/dev/null 2>&1 || true
+        fi
+    fi
 fi
-
-# ---------------------------------------------------------------- 3 写配置
-step "[3/4] 写入 /etc/docker/daemon.json..."
-
-mkdir -p /etc/docker
-[ -f /etc/docker/daemon.json ] && {
-    cp /etc/docker/daemon.json "/etc/docker/daemon.json.bak.$(date +%s)"
-    warn "原配置已备份为 /etc/docker/daemon.json.bak.*"
-}
-
-{
-    printf '{\n  "registry-mirrors": [\n'
-    for i in "${!WORKING[@]}"; do
-        printf '    "%s"%s\n' "${WORKING[$i]}" "$([ $i -lt $((${#WORKING[@]}-1)) ] && echo ,)"
-    done
-    printf '  ],\n'
-    printf '  "log-driver": "json-file",\n'
-    printf '  "log-opts": { "max-size": "10m", "max-file": "3" }\n'
-    printf '}\n'
-} > /etc/docker/daemon.json
-
-ok "已写入 ${#WORKING[@]} 个加速地址"
-systemctl daemon-reload
-systemctl restart docker || die "Docker 重启失败，检查 /etc/docker/daemon.json 语法"
-sleep 3
-ok "Docker 已重启"
-
-# ---------------------------------------------------------------- 4 验证
-step "[4/4] 拉取测试镜像验证..."
-if timeout 120 docker pull hello-world >/dev/null 2>&1; then
-    ok "拉取成功，加速可用"
-    docker rmi hello-world >/dev/null 2>&1 || true
-else
-    die "仍然拉不动镜像。
-
-      逐项排查：
-        1. 服务器能上外网吗：curl -I https://mirrors.aliyun.com
-        2. 看当前生效的加速地址：docker info | grep -A5 'Registry Mirrors'
-        3. 换成阿里云专属加速器（见上一步的说明）"
-fi
+docker rmi docker.io/library/hello-world >/dev/null 2>&1 || true
+[ "$PULLED" = 1 ] || warn "官方源两次都没拉成${M:+，阿里云镜像加速器也不通}。
+      部署前在项目 .env 里填上阿里云镜像加速器地址（第 3 次会用它）：
+        ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
+      在 https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制。"
 
 echo
 echo "=================================================="
 echo "  Docker 环境就绪"
-echo
-docker info 2>/dev/null | grep -A"${#WORKING[@]}" "Registry Mirrors" | sed 's/^/  /'
 echo
 echo "  接下来在项目目录里执行："
 echo "    ./deploy.sh"

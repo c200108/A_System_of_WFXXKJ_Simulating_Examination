@@ -210,23 +210,21 @@ rollback_code() {
 
 # ---------------------------------------------------------------- 4 构建（旧容器照常服务）
 step "[4/6] 构建新镜像（几分钟；这期间网站照常能用）..."
-BUILT=0
-for i in 1 2 3; do
-    docker compose build 2>&1 | sed 's/^/        /'
-    [ "${PIPESTATUS[0]}" = 0 ] && { BUILT=1; break; }
-    [ "$i" -lt 3 ] && { warn "第 $i 次构建没成功，10 秒后重试"; sleep 10; }
-done
-if [ "$BUILT" != 1 ]; then
+# 先官方 docker.io 两次，第 3 次阿里云镜像加速器（.env 的 ALIYUN_MIRROR），见 scripts/lib-images.sh
+. "$TARGET/scripts/lib-images.sh"
+normalize_registry_in_env
+warn_daemon_mirrors
+if ! build_images; then
     rollback_code
-    die "新版本构建失败（试了 3 次），线上还是旧版本、没受影响。
-      国内服务器多半是拉不动镜像：sudo bash scripts/setup-docker-cn.sh 换个加速站再来。"
+    die "新版本构建失败（官方源 2 次 + 阿里云镜像加速器 1 次），线上还是旧版本、没受影响。
+      .env 里填上 ALIYUN_MIRROR=你的阿里云镜像加速器地址 再来一次。"
 fi
 ok "新镜像构建好了"
 
 # ---------------------------------------------------------------- 5 切换（数据库不重启）
 step "[5/6] 切换到新版本（网页会有十几秒打不开）..."
 DB_BEFORE="$(docker compose ps -q db 2>/dev/null)"
-docker compose up -d 2>&1 | sed 's/^/        /'
+REGISTRY=docker.io docker compose up -d 2>&1 | sed 's/^/        /'
 DB_AFTER="$(docker compose ps -q db 2>/dev/null)"
 if [ -n "$DB_BEFORE" ] && [ "$DB_BEFORE" = "$DB_AFTER" ]; then
     ok "数据库容器没动（同一个容器，一直在跑）"

@@ -47,7 +47,7 @@ load_env_file "$ROOT/.env"
 : "${MYSQL_PASSWORD:?.env 里没有 MYSQL_PASSWORD}"
 DB_NAME="${MYSQL_DATABASE:-exam}"
 DB_USER="${MYSQL_USER:-exam}"
-IMAGE="${REGISTRY:-docker.io}/library/mysql:8.0"
+IMAGE="docker.io/library/mysql:8.0"
 ok "数据卷在，.env 读到了，目标账号：${DB_USER} / 库：${DB_NAME}"
 
 echo
@@ -142,7 +142,7 @@ docker stop "$TMP_NAME" >/dev/null 2>&1 || true
 sleep 3
 trap - EXIT
 
-docker compose up -d --build || die "启动失败。看日志：docker compose logs --tail=60"
+REGISTRY=docker.io docker compose up -d --build || die "启动失败。看日志：docker compose logs --tail=60"
 
 printf "      等后端起来"
 for _ in $(seq 1 40); do
@@ -150,7 +150,7 @@ for _ in $(seq 1 40); do
         echo; ok "后端健康检查通过，口令已经对上了"
         echo
         echo "      备份留在：$DUMP"
-        echo "      之后升级只要 git pull && docker compose up -d --build，"
+        echo "      之后升级只要 git pull && sudo ./deploy.sh，"
         echo "      千万别再删项目目录 —— .env 一没，这套麻烦就得重来一遍。"
         exit 0
     fi
