@@ -113,8 +113,8 @@ A_System_of_WFXXKJ_Simulating_Examination/
 cp .env.example .env
 ```
 
-拉镜像先走 Docker Hub 官方（`docker.io`），连续两次失败后第 3 次改用阿里云镜像加速器，三次都失败才停下。
-阿里云加速器地址填在 `.env` 的 `ALIYUN_MIRROR=`（形如 `xxxxxxxx.mirror.aliyuncs.com`）。用 `./deploy.sh` 部署、升级才会按这个规则自动重试。
+拉镜像先走 Docker Hub 官方（`docker.io`），连续两次失败后再依次试公共镜像站 `docker.m.daocloud.io`、`docker.1ms.run`。
+镜像站要登录时，命令行里会现场问用户名、密码（不会存进项目）。用 `./deploy.sh` 部署、升级才会按这个规则自动重试。
 
 改 `.env` 里的三处：`MYSQL_PASSWORD`、`JWT_SECRET`、`ADMIN_PASSWORD`。然后：
 
@@ -342,8 +342,8 @@ cd backend && pytest -v
 git pull && sudo ./deploy.sh
 ```
 
-`deploy.sh` 重跑不会动已有的 `.env`，拉镜像按「官方两次、阿里云一次」自动重试（直接
-`docker compose up -d --build` 不会自动重试，也不会换阿里云）。
+`deploy.sh` 重跑不会动已有的 `.env`，拉镜像按「官方两次、再试两个公共镜像站」自动重试（直接
+`docker compose up -d --build` 不会自动重试，也不会换镜像站）。
 
 数据库数据在 docker 卷里、上传目录挂在宿主机 `./data/uploads`，容器重建都不丢。前端更新后学生刷新页面即生效。
 

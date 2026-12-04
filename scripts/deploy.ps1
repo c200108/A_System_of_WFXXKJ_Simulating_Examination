@@ -128,11 +128,9 @@ if ($needGenerate) {
 # 由 一键部署.bat 生成于 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 # 本文件含明文口令，不要提交进 Git，也不要发给别人。
 
-# 拉镜像先走 Docker Hub 官方，连续两次失败后第 3 次改用阿里云镜像加速器。
+# 拉镜像先走 Docker Hub 官方（docker.io）；官方两次都失败，再依次试公共镜像站
+# docker.m.daocloud.io、docker.1ms.run。镜像站要登录时，部署时在窗口里现场问账号密码，不写进本文件。
 REGISTRY=docker.io
-# 阿里云镜像加速器地址（https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制，
-# 形如 xxxxxxxx.mirror.aliyuncs.com）。留空 = 官方源两次失败就停下。
-ALIYUN_MIRROR=
 
 MYSQL_ROOT_PASSWORD=$(New-Secret 20)
 MYSQL_DATABASE=exam
@@ -174,60 +172,83 @@ if ($busy) {
 
 # ---------------------------------------------------------------- 4 构建
 Step "[4/6] 构建并启动（首次要下载约 1GB，需要几分钟）..."
-Say "      先从 Docker Hub 官方拉，失败两次后第 3 次改用阿里云镜像加速器。"
+Say "      先从 Docker Hub 官方拉，失败两次后再试 docker.m.daocloud.io、docker.1ms.run（要登录会在这里问你）。"
 
-# 规则同 scripts/lib-images.sh：第 1、2 次 Docker Hub 官方，第 3 次阿里云镜像加速器
-# （.env 的 ALIYUN_MIRROR），三次都失败才停。从阿里云拉的镜像重新打成 docker.io/... 的名字。
-$aliyun = "$($cfg.ALIYUN_MIRROR)".Trim() -replace '^https?://', '' -replace '/$', ''
+# 规则同 scripts/lib-images.sh：官方 docker.io 试 2 次，再依次试 docker.m.daocloud.io、docker.1ms.run
+# 各 1 次；镜像站要登录就在窗口里问账号密码（只在这一次运行里用，跑完 docker logout，不写进项目）。
+# 从镜像站拉的镜像重新打成 docker.io/... 的名字。
 $env:REGISTRY = "docker.io"
 $official = @(docker compose config --images 2>$null | Where-Object { $_ -like "docker.io/*" } | Sort-Object -Unique)
+$loggedIn = @()
 
-$built = $false
-for ($i = 1; $i -le 3; $i++) {
-    if ($i -lt 3) { $src = "docker.io"; $label = "Docker Hub 官方" }
-    elseif ($aliyun) { $src = $aliyun; $label = "阿里云镜像加速器 $aliyun" }
-    else {
-        Warn "官方源两次都没拉成；.env 里没填 ALIYUN_MIRROR，第 3 次（阿里云）跳过"
-        break
-    }
-    Say ""
-    Say "      第 $i 次尝试（$label）..."
-    $okAll = $true
+function Invoke-Attempt([string]$src) {
+    $log = ""
+    $ok = $true
     foreach ($img in $official) {
         docker image inspect $img *> $null
         if ($LASTEXITCODE -eq 0) { continue }
-        if ($src -eq "docker.io") {
-            docker pull $img
-            if ($LASTEXITCODE -ne 0) { $okAll = $false; break }
-        } else {
-            $m = "$src/" + $img.Substring("docker.io/".Length)
-            docker pull $m
-            if ($LASTEXITCODE -ne 0) { $okAll = $false; break }
-            docker tag $m $img
-        }
+        if ($src -eq "docker.io") { $target = $img } else { $target = "$src/" + $img.Substring("docker.io/".Length) }
+        $o = docker pull $target 2>&1 | Out-String
+        Write-Host $o
+        $log += $o
+        if ($LASTEXITCODE -ne 0) { $ok = $false; break }
+        if ($src -ne "docker.io") { docker tag $target $img }
     }
-    if ($okAll) {
+    if ($ok) {
         $env:REGISTRY = $src
-        docker compose build
-        $okAll = ($LASTEXITCODE -eq 0)
+        $o = docker compose build 2>&1 | Out-String
+        Write-Host $o
+        $log += $o
+        $ok = ($LASTEXITCODE -eq 0)
         $env:REGISTRY = "docker.io"
     }
-    if ($okAll) {
+    return @{ Ok = $ok; Log = $log }
+}
+
+$built = $false
+$n = 0
+foreach ($src in @("docker.io", "docker.io", "docker.m.daocloud.io", "docker.1ms.run")) {
+    $n++
+    if ($src -eq "docker.io") { $label = "Docker Hub 官方" } else { $label = "公共镜像站 $src" }
+    Say ""
+    Say "      第 $n 次尝试（$label）..."
+    $r = Invoke-Attempt $src
+    if (-not $r.Ok -and $src -ne "docker.io" -and $r.Log -match "(?i)unauthorized|authentication required|requires? (log ?in|authentication)|denied: requested access|toomanyrequests") {
+        Say ""
+        Warn "★ 镜像站 $src 要求登录才能拉取镜像。"
+        Warn "  账号密码只在这一次运行里用，跑完自动退出登录，不会写进项目文件。"
+        $u = (Read-Host "  $src 用户名（直接回车 = 跳过这个站）").Trim()
+        if ($u) {
+            $sec = Read-Host "  $src 密码（输入时不显示）" -AsSecureString
+            $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+            $plain | docker login $src -u $u --password-stdin *> $null
+            if ($LASTEXITCODE -eq 0) {
+                $loggedIn += $src
+                Ok "登录成功，继续拉取"
+                Say "      第 $n 次尝试（$label，已登录）..."
+                $r = Invoke-Attempt $src
+            } else {
+                Warn "登录失败，跳过 $src"
+            }
+            $plain = $null
+        }
+    }
+    if ($r.Ok) {
         docker compose up -d
         if ($LASTEXITCODE -eq 0) { $built = $true; break }
     }
-    if ($i -lt 3) {
+    if ($n -lt 2) {
         Warn "这次没成功（多半是拉镜像中断），10 秒后重试"
         Start-Sleep -Seconds 10
     }
 }
+foreach ($m in $loggedIn) { docker logout $m *> $null }
 if (-not $built) {
     Die @"
-镜像拉取 / 构建失败：Docker Hub 官方试了 2 次，阿里云镜像加速器试了 1 次（没填就跳过）。
+镜像拉取 / 构建失败：Docker Hub 官方 2 次、docker.m.daocloud.io、docker.1ms.run 都没拉成。
 
-  在 .env 里填上你的阿里云镜像加速器地址，然后重新双击本脚本：
-    ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
-  （https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制）
+  1. 让这台机器能直连 Docker Hub（比如开代理）后重新双击本脚本；
+  2. 公共镜像站要登录的话，重跑时在窗口里输入它的账号密码（不会存进项目）。
 "@
 }
 Ok "容器已启动"
