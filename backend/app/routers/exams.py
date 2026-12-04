@@ -30,7 +30,7 @@ from ..deps import get_current_user
 from ..models import Exam, ExamSubmission, Paper, SchoolClass, Student, User
 from ..routers.classes import owned_class_ids
 from ..schemas import ExamCreate, ExamOut, ExamUpdate, IdsIn, ManualGradeIn, SubmissionOut
-from ..services import recycle
+from ..services import recycle, result_cache
 from ..services.paper import num, show
 from ..services.analysis import analyze
 from ..siteconfig import site
@@ -523,6 +523,11 @@ def exam_analysis(
     """classes：逗号分隔的班级名，只看这几个班；students：逗号分隔的答卷 id，几个学生对比。
     都不给就是全体参考学生。页面每隔一会儿重新拉一次 —— 老师阅完卷，图跟着变。"""
     exam = _get(db, exam_id, user)
+    key = ("analysis", exam.id, classes, students, result_cache.fingerprint(db, exam))
+    return result_cache.cached(key, lambda: _analysis(db, exam, classes, students))
+
+
+def _analysis(db: Session, exam: Exam, classes: str, students: str) -> dict:
     items = all_items(db, exam)
     everyone = list(exam.submissions)
     want_ids = {int(x) for x in students.split(",") if x.strip().isdigit()}
@@ -550,6 +555,11 @@ def exam_analysis(
 @router.get("/{exam_id}/stats", summary="题目分析：每题正确率")
 def exam_stats(exam_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     exam = _get(db, exam_id, user)
+    key = ("stats", exam.id, result_cache.fingerprint(db, exam))
+    return result_cache.cached(key, lambda: _stats(db, exam))
+
+
+def _stats(db: Session, exam: Exam) -> dict:
     items = all_items(db, exam)
     subs = exam.submissions
     scores = [s.score for s in subs]
@@ -570,6 +580,17 @@ def export_hardest(exam_id: int, limit: int = 0, user: User = Depends(get_curren
     """成绩页「错得最多的题」导出（2.29.1）：按正确率从低到高，完整题干、每个选项、正确答案，
     再加上答错的人最多选了哪个选项 —— 讲评时直接用。limit=0 是全部有人作答的客观题。"""
     exam = _get(db, exam_id, user)
+    key = ("hardest", exam.id, limit, result_cache.fingerprint(db, exam))
+    content = result_cache.cached(key, lambda: _hardest_xlsx(db, exam, limit))
+    name = quote(f"{exam.title}_错得最多的题.xlsx")
+    return Response(
+        content=content,
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
+    )
+
+
+def _hardest_xlsx(db: Session, exam: Exam, limit: int) -> bytes:
     items = all_items(db, exam)
     by_id = {it["id"]: it for it in items}
     stats = [q for q in question_stats(exam, items)
@@ -616,12 +637,7 @@ def export_hardest(exam_id: int, limit: int = 0, user: User = Depends(get_curren
 
     buf = io.BytesIO()
     wb.save(buf)
-    name = quote(f"{exam.title}_错得最多的题.xlsx")
-    return Response(
-        content=buf.getvalue(),
-        media_type=XLSX_MIME,
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
-    )
+    return buf.getvalue()
 
 
 @router.get("/{exam_id}/export.xlsx", summary="成绩汇总导出 Excel")

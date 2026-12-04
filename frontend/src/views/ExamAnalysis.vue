@@ -4,7 +4,7 @@
  *
  * - 看谁：全体参考学生 / 某几个班 / 选几个学生对比，选择记在地址栏里，链接发给别的
  *   老师打开就是同一个视角；
- * - 数据每 20 秒重新拉一次（切到别的标签页时暂停）—— 老师在成绩页阅完卷、改了分，
+ * - 数据每 30 秒重新拉一次（切到别的标签页时暂停）—— 老师在成绩页阅完卷、改了分，
  *   这边的图和结论自己就变了；
  * - 结论是服务端按数据写的（services/analysis.py），这里只负责画。
  *
@@ -54,19 +54,34 @@ const ink = computed(() => {
 })
 
 // ---------------------------------------------------------------- 取数
+// 2.34.0：同一时间只有一个请求在路上 —— 自动刷新碰上上一次还没回来就跳过；
+// 换了视角（班级 / 学生）就以最新的这次为准，先发的那次回来了也不用
+let inFlight = false
+let seq = 0
 async function load(quiet = false) {
+  if (quiet && inFlight) return
+  const mine = ++seq
+  inFlight = true
   if (!quiet) loading.value = true
   failed.value = ''
   const params = {}
   if (mode.value === 'classes' && pickClasses.value.length) params.classes = pickClasses.value.join(',')
   if (mode.value === 'students' && pickStudents.value.length) params.students = pickStudents.value.join(',')
   try {
-    data.value = await api.examAnalysis(examId.value, params)
+    const got = await api.examAnalysis(examId.value, params)
+    if (mine !== seq) return
+    data.value = got
     document.title = `成绩分析 · ${data.value.exam.title}`
   } catch (e) {
-    failed.value = '数据没取到，稍后会自动再试'
+    if (mine !== seq) return
+    failed.value = e && e.code === 'ECONNABORTED'
+      ? '服务器汇总答卷超时了（答卷很多时会慢），稍后会自动再试，也可以点「刷新」'
+      : '数据没取到，稍后会自动再试'
   } finally {
-    loading.value = false
+    if (mine === seq) {
+      inFlight = false
+      loading.value = false
+    }
   }
 }
 
@@ -99,7 +114,7 @@ onMounted(() => {
   } else {
     load()
   }
-  timer = setInterval(tick, 20000)
+  timer = setInterval(tick, 30000)     // 页面切到后台时不刷（tick 里看 document.hidden）
   document.addEventListener('visibilitychange', tick)
 })
 onBeforeUnmount(() => {
@@ -625,7 +640,8 @@ function printPage() {
         </section>
       </template>
     </template>
-    <div v-else-if="loading" class="loading" v-loading="true" />
+    <div v-else-if="loading" class="loading" v-loading="true"
+         element-loading-text="正在汇总全部答卷，答卷多时要等几秒…" />
   </div>
 </template>
 

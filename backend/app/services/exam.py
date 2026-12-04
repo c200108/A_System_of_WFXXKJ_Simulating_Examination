@@ -17,9 +17,11 @@
 has_scores()：卷面上有没有任何一道题带分值。
 """
 
+import copy
 import json
 import secrets
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import clock
@@ -209,15 +211,62 @@ def separate_workdirs(items: list[dict]) -> list[dict]:
     return items
 
 
-def load_items(db: Session, paper: Paper) -> list[dict]:
+# 一条 IN 查询最多带多少个 id（SQLite 老版本上限 999，留余量）
+_IN_CHUNK = 500
+
+
+def load_questions(db: Session, ids) -> dict[int, Question]:
+    """一次取回一批题（连选项、仿真任务），返回 {id: 题}（2.34.0）。
+
+    以前每道题 db.get 一次：会话的身份映射是弱引用，一道题用完就被回收，下一份卷子
+    再用到同一道题又得查一遍（题、选项、仿真任务各一条）。500 份重抽卷 × 40 题就是
+    四万条 SQL。这里按 id 批量查，**SQL 条数和卷子份数无关**；返回的字典同时把这些题
+    留在内存里，整次请求不会再被回收。
+
+    和 db.get 一样不看软删除标记：题删了但还在库里照样取得到，彻底不在库里的就没有这个 id。
+    """
+    want = sorted({int(i) for i in ids if i is not None})
+    got: dict[int, Question] = {}
+    for n in range(0, len(want), _IN_CHUNK):
+        chunk = want[n:n + _IN_CHUNK]
+        for q in db.scalars(select(Question).where(Question.id.in_(chunk))):
+            got[q.id] = q
+    return got
+
+
+class ItemCache:
+    """同一次请求里「这道题按这个大题、这个分值」还原出来的结构只算一次（2.34.0）。
+
+    _item_from_row 要解析仿真环境、按题干推操作题、改写题干里的工作目录，一道题
+    几毫秒；几百份重抽卷里同一道题出现几百次。缓存的是原样结果，取的时候**深拷贝**
+    一份 —— 后面 even_scores 改分值、separate_workdirs 改工作目录都是就地改的，
+    不能让两份卷子共用一个对象。
+    """
+
+    def __init__(self):
+        self._got: dict = {}
+
+    def get(self, item, q: Question) -> dict:
+        if item.snapshot_json:          # 原卷上存了打乱后的选项：每份不一样，不缓存
+            return _item_from_row(item, q)
+        key = (q.id, item.section, item.score)
+        if key not in self._got:
+            self._got[key] = _item_from_row(item, q)
+        return copy.deepcopy(self._got[key])
+
+
+def load_items(db: Session, paper: Paper, qmap: dict | None = None) -> list[dict]:
     """按卷面顺序取出全部题目（含答案，仅供服务端使用）。
 
     2.28.0：老的「按题型组卷」卷子没设分值，这里当场按比例补上（合计 100），
     已经发出去的考试跟着新版本一起有了每题分值。
+    qmap：已经批量取好的 {id: 题}（见 load_questions），不给就自己取一次。
     """
+    if qmap is None:
+        qmap = load_questions(db, [it.question_id for it in paper.items])
     out = []
     for it in paper.items:
-        q = db.get(Question, it.question_id)
+        q = qmap.get(it.question_id)
         if q:
             out.append(_item_from_row(it, q))
     even_scores(out, force=_json(paper.config_json, {}).get("by_sections") is False)
@@ -229,16 +278,23 @@ def exam_duration(exam: Exam) -> str:
     return (exam.duration or "").strip() or (exam.paper.duration if exam.paper else "") or ""
 
 
-def load_draw_items(db: Session, exam: Exam, rows: list) -> list[dict]:
-    """一份重抽的卷子（ExamDraw.items_json）→ 和 load_items 一样的题目结构。"""
+def load_draw_items(db: Session, exam: Exam, rows: list, qmap: dict | None = None,
+                    cache: ItemCache | None = None) -> list[dict]:
+    """一份重抽的卷子（ExamDraw.items_json）→ 和 load_items 一样的题目结构。
+
+    qmap / cache：一次处理很多份卷子时（成绩页、分析、导出）共用的取好的题和还原结果，
+    见 load_questions、ItemCache。只取一份时都不用给。
+    """
     from types import SimpleNamespace
 
+    if qmap is None:
+        qmap = load_questions(db, [r[0] for r in rows])
     out = []
     for qid, section, score in rows:
-        q = db.get(Question, qid)
+        q = qmap.get(qid)
         if q:
             fake = SimpleNamespace(snapshot_json=None, section=section, score=score)
-            out.append(_item_from_row(fake, q))
+            out.append(cache.get(fake, q) if cache is not None else _item_from_row(fake, q))
     even_scores(out, force=True)      # 只有按题型的卷子才重抽；早先存的 2/3 分也按平均分算
     return separate_workdirs(out)
 
