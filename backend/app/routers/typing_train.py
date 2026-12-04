@@ -290,6 +290,16 @@ def _measure(module: str, typed: int, correct: int) -> int:
     return typed if module == "键盘" else correct
 
 
+def _high_water(checks: list, m: int) -> int:
+    """限速按「到目前为止最多对过几个字」算，不按眼下对了几个（2.33.5）。
+
+    正确字数是逐位对照的：光标不小心点到前面多打了一个字，后面整串错位，正确字数一下掉到很少；
+    删掉那个字又一下全对回来。按眼下的数算，这一下「多出」几百个字，会被当成粘贴作废。
+    改成记最高水位：掉下去不记，涨回原来的水平也不算多出来，只有超过以前最高的部分才算新打的。
+    同步打点里存的就是水位，所以取最后一个打点（打点只增不减）和这次比。"""
+    return max(m, checks[-1][1] if checks else 0)
+
+
 def _checks(s: TypingSession) -> list:
     try:
         got = json.loads(s.checks or "[]")
@@ -460,7 +470,7 @@ def session_progress(
         s.started_at = max(s.created_at, now - timedelta(seconds=FIRST_SYNC_ALLOWANCE))
         t = _elapsed(s, now)
     typed, correct = _score(s.module, s.target, answer)
-    m = _measure(s.module, typed, correct)
+    m = _high_water(checks, _measure(s.module, typed, correct))
     why = "" if s.module == "键盘" else _too_fast(s, checks, t, m)   # 打字入门只是练习，不查
     if why:
         _void(db, s, why)
@@ -498,7 +508,8 @@ def submit_record(
         if s.module != "键盘":
             answer = answer[:len(s.target)]
         typed, correct = _score(s.module, s.target, answer)
-        why = "" if practice else _too_fast(s, _checks(s), t, _measure(s.module, typed, correct))
+        checks = _checks(s)
+        why = "" if practice else _too_fast(s, checks, t, _high_water(checks, _measure(s.module, typed, correct)))
         if why:
             _void(db, s, why)
         attempt = SimpleNamespace(

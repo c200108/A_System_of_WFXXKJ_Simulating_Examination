@@ -351,3 +351,42 @@ def test_打字入门不交给老师_不限次数_不用填名字(client, monkey
         assert got.json()["practice"] is True and got.json()["accuracy"] == 100
     with SessionLocal() as db:
         assert db.query(TypingRecord).count() == before, "不入库"
+
+
+def _sync_text(client, sid, answer):
+    return client.post("/api/typing/sessions/progress", json={"session_id": sid, "answer": answer})
+
+
+def test_cursor_slip_then_fix_is_not_cheating(client):
+    """光标不小心点到前面多打了一个字：后面整串错位、正确字数掉到很少；删掉后又一下全对回来。
+    这一下不能当成「几秒里多出一百多个字」判作弊（2.33.5 按最高水位算）。"""
+    target = "abcdefghij" * 40
+    sid = _open(client, module="中文", time_limit=5)
+    rig(sid, target=target)
+    _shift(sid, 60)
+    assert _sync_text(client, sid, target[:150]).json()["ok"]          # 一分钟 150 字，正常
+    _shift(sid, 2)
+    slip = target[:5] + "x" + target[5:150]                              # 第 6 个字前面多了个 x
+    assert _sync_text(client, sid, slip).json()["ok"]
+    _shift(sid, 2)
+    res = _sync_text(client, sid, target[:150])                         # 删掉 x，又全对
+    assert res.status_code == 200 and res.json()["ok"], res.text
+    _shift(sid, 30)
+    assert _sync_text(client, sid, target[:220]).json()["ok"]
+    _shift(sid, 1)
+    res = client.post("/api/typing/records", json={"session_id": sid, "answer": target[:220], "keystrokes": 600})
+    assert res.status_code == 200, res.text
+
+
+def test_paste_after_slip_still_caught(client):
+    """错位掉下去以后一口气粘贴一大段：超过以前最高的部分照样算多出来的，照样作废。"""
+    target = "abcdefghij" * 40
+    sid = _open(client, module="中文", time_limit=5)
+    rig(sid, target=target)
+    _shift(sid, 60)
+    assert _sync_text(client, sid, target[:150]).json()["ok"]
+    _shift(sid, 2)
+    assert _sync_text(client, sid, target[:5] + "x" + target[5:150]).json()["ok"]
+    _shift(sid, 2)
+    res = _sync_text(client, sid, target[:380])
+    assert res.status_code == 400 and "速度异常" in res.json()["detail"]
