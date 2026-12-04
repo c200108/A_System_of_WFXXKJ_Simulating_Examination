@@ -124,7 +124,22 @@ export function createTypingFx() {
    * 坐标都按 0~100 的百分比给：折线用拉伸的 svg 画，文字和圆点用 HTML 盖在上面，卡片多宽字都不会被压扁。
    */
   function chart(final = {}) {
-    const raw = [{ t: 0, c: 0 }, ...samples.value]
+    // 错位那几秒不算数（2.34.2）：光标点到前面多打一个字，后面整串错位，对的字一下掉光；删掉又一下全对回来。
+    // 按原数算，改回来那几秒会冒出几千字/分的尖峰。所以对的字比之前最多时少的点（错位中）先跳过，
+    // 等改回来后，这段时间里多打的字按时间平均摊回去；到交卷都没改回来就按之前最多的算（和服务端限速同一个口径）
+    const raw = [{ t: 0, c: 0 }]
+    let gap = []
+    for (const p of samples.value) {
+      const prev = raw[raw.length - 1]
+      if (p.c < prev.c) {
+        gap.push(p.t)
+        continue
+      }
+      for (const t of gap) raw.push({ t, c: prev.c + ((p.c - prev.c) * (t - prev.t)) / (p.t - prev.t) })
+      gap = []
+      raw.push({ t: p.t, c: p.c })
+    }
+    for (const t of gap) raw.push({ t, c: raw[raw.length - 1].c })
     const last = raw[raw.length - 1]
     if (final.t != null && final.c >= last.c && final.t > last.t + 0.5) raw.push({ t: final.t, c: final.c })
     if (raw.length < 3) return null
