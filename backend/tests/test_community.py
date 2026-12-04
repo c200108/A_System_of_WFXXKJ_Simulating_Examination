@@ -489,3 +489,35 @@ def test_改写过措辞的旧日志就地更新_不多出一条(monkeypatch):
         assert rows == [new]
         db.query(ChangelogEntry).filter(ChangelogEntry.version == "0.0.9").delete()
         db.commit()
+
+
+def test_统一措辞_改类型_删条_顺链改写(monkeypatch):
+    """2.34.3：旧条目改写后类型、排序跟着种子走；RETIRED 的删掉；改写过两次的顺着链改到最新。"""
+    import hashlib
+    from datetime import date
+
+    from app import changelog_seed
+    from app.database import SessionLocal
+    from app.models import ChangelogEntry
+
+    sha = lambda t: hashlib.sha256(t.encode("utf-8")).hexdigest()  # noqa: E731
+    d = date(2026, 1, 1)
+    monkeypatch.setattr(changelog_seed, "VERSIONS", [("0.0.8", d, [
+        ("Changed", "新写法一"), ("Removed", "拆出来的移除"), ("Added", "只改类型"),
+    ])])
+    monkeypatch.setattr(changelog_seed, "REWRITTEN", {sha("最早写法"): sha("中间写法"),
+                                                      sha("中间写法"): sha("新写法一")})
+    monkeypatch.setattr(changelog_seed, "RETIRED", {sha("要删的旧条")})
+    with SessionLocal() as db:
+        for t, c in [("Changed", "最早写法"), ("Fixed", "要删的旧条"), ("Fixed", "只改类型"),
+                     ("Added", "老师手加的")]:
+            db.add(ChangelogEntry(version="0.0.8", released_on=d, change_type=t, content=c, sort_order=9))
+        db.commit()
+        changelog_seed.seed_changelog(db)
+        changelog_seed.seed_changelog(db)
+        rows = sorted((r.change_type, r.content, r.sort_order)
+                      for r in db.query(ChangelogEntry).filter(ChangelogEntry.version == "0.0.8"))
+        assert rows == sorted([("Changed", "新写法一", 0), ("Removed", "拆出来的移除", 1),
+                               ("Added", "只改类型", 2), ("Added", "老师手加的", 9)])
+        db.query(ChangelogEntry).filter(ChangelogEntry.version == "0.0.8").delete()
+        db.commit()
