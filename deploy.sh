@@ -35,7 +35,7 @@ docker compose version >/dev/null 2>&1 || die "缺少 docker compose 插件（v2
       安装：sudo bash scripts/setup-docker-cn.sh  （国内服务器用这个）"
 ok "Docker 就绪  $(docker --version | sed 's/Docker version //')"
 
-# 拉镜像的规则见 scripts/lib-images.sh：先官方 docker.io 两次，第 3 次阿里云镜像加速器。
+# 拉镜像的规则见 scripts/lib-images.sh：先官方 docker.io 两次，再试 DaoCloud、1ms 两个公共镜像站（要登录时命令行里问）。
 . "$ROOT/scripts/lib-images.sh"
 warn_daemon_mirrors
 
@@ -148,11 +148,9 @@ if [ "$NEED_GENERATE" = 1 ]; then
 # 由 deploy.sh 生成于 $(date '+%F %T')
 # 本文件含明文口令，不要提交进 Git，也不要发给别人。
 
-# 拉镜像先走 Docker Hub 官方，连续两次失败后第 3 次改用阿里云镜像加速器。
+# 拉镜像先走 Docker Hub 官方（docker.io）；官方两次都失败，再依次试公共镜像站
+# docker.m.daocloud.io、docker.1ms.run。镜像站要登录时，部署时在命令行里现场问账号密码，不写进本文件。
 REGISTRY=docker.io
-# 阿里云镜像加速器地址（https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制，
-# 形如 xxxxxxxx.mirror.aliyuncs.com）。留空 = 官方源两次失败就停下。
-ALIYUN_MIRROR=${ALIYUN_MIRROR:-}
 
 MYSQL_ROOT_PASSWORD=$(gen 20)
 MYSQL_DATABASE=exam
@@ -214,16 +212,13 @@ fi
 
 # ---------------------------------------------------------------- 4 构建
 step "[4/6] 构建并启动（首次要下载约 1GB，需要几分钟）..."
-echo "      先从 Docker Hub 官方拉，失败两次后第 3 次改用阿里云镜像加速器。"
+echo "      先从 Docker Hub 官方拉，失败两次后再试 docker.m.daocloud.io、docker.1ms.run（要登录会在这里问你）。"
 
 normalize_registry_in_env
-build_images || die "镜像拉取 / 构建失败：Docker Hub 官方试了 2 次，阿里云镜像加速器试了 1 次（没填就跳过）。
+build_images || die "镜像拉取 / 构建失败：Docker Hub 官方 2 次、docker.m.daocloud.io、docker.1ms.run 都没拉成。
 
-      1. .env 里填上你的阿里云镜像加速器地址再重跑 ./deploy.sh：
-           ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
-         （https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制。
-          阿里云说明这个加速器现在只对阿里云上的服务器开放。）
-      2. 或者让服务器能直连 Docker Hub（比如临时挂代理）后重跑。"
+      1. 让服务器能直连 Docker Hub（比如临时挂代理）后重跑 ./deploy.sh；
+      2. 公共镜像站要登录的话，重跑时在命令行里输入它的账号密码（不会存进项目）。"
 
 REGISTRY=docker.io docker compose up -d 2>&1 | sed 's/^/        /'
 [ "${PIPESTATUS[0]}" = 0 ] || die "容器启动失败，看上面的日志：docker compose logs --tail=60"

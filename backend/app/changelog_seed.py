@@ -49,6 +49,13 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "2.33.3",
+        date(2026, 12, 4),
+        [
+            ("Changed", "拉 Docker 镜像的备选源由阿里云改为两个公共镜像站：先 Docker Hub 官方（docker.io）试两次，都失败再依次试 docker.m.daocloud.io、docker.1ms.run，全部失败才停下。镜像站要登录时，一键部署、升级脚本会在命令行里现场问用户名和密码（密码不显示，直接回车跳过这个站），只在这一次运行里用，跑完自动退出登录，不写进项目和 .env；网页上点「系统更新」问不了，会跳过要登录的站，需要时到服务器命令行里跑 sudo ./deploy.sh。Windows 一键部署也一样。.env 里的 ALIYUN_MIRROR 不再使用。"),
+        ],
+    ),
+    (
         "2.33.2",
         date(2026, 12, 3),
         [

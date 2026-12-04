@@ -210,14 +210,14 @@ rollback_code() {
 
 # ---------------------------------------------------------------- 4 构建（旧容器照常服务）
 step "[4/6] 构建新镜像（几分钟；这期间网站照常能用）..."
-# 先官方 docker.io 两次，第 3 次阿里云镜像加速器（.env 的 ALIYUN_MIRROR），见 scripts/lib-images.sh
+# 先官方 docker.io 两次，再试 DaoCloud、1ms 两个公共镜像站（要登录时命令行里问），见 scripts/lib-images.sh
 . "$TARGET/scripts/lib-images.sh"
 normalize_registry_in_env
 warn_daemon_mirrors
 if ! build_images; then
     rollback_code
-    die "新版本构建失败（官方源 2 次 + 阿里云镜像加速器 1 次），线上还是旧版本、没受影响。
-      .env 里填上 ALIYUN_MIRROR=你的阿里云镜像加速器地址 再来一次。"
+    die "新版本构建失败（官方源 2 次 + docker.m.daocloud.io、docker.1ms.run 各 1 次），线上还是旧版本、没受影响。
+      让服务器能直连 Docker Hub 后再来；公共镜像站要登录的话，在服务器命令行里跑本脚本，到那一步会让你输入账号密码。"
 fi
 ok "新镜像构建好了"
 

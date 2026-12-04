@@ -7,12 +7,10 @@
 #   1. 用阿里云 apt 源装 Docker（官方 get.docker.com 在国内经常连不上）
 #   2. 清掉 /etc/docker/daemon.json 里的 registry-mirrors（第三方镜像加速站），
 #      让拉镜像先走 Docker Hub 官方（原文件先备份）
-#   3. 验证能不能拉镜像：先官方 docker.io 两次，第 3 次阿里云镜像加速器
+#   3. 验证能不能拉镜像：先官方 docker.io 两次，再试 DaoCloud、1ms 两个公共镜像站
 #
-# 本项目拉镜像的规则（见 scripts/lib-images.sh）：先 docker.io 官方两次，
-# 第 3 次改用阿里云镜像加速器（.env 里的 ALIYUN_MIRROR），不用其他第三方站。
-# 验证阿里云那一步可以这样传地址：
-#   ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com sudo -E bash scripts/setup-docker-cn.sh
+# 本项目拉镜像的规则见 scripts/lib-images.sh：先 docker.io 官方两次，再依次试
+# docker.m.daocloud.io、docker.1ms.run；镜像站要登录时在命令行里现场问账号密码，不存进项目。
 
 set -uo pipefail
 
@@ -99,20 +97,18 @@ for i in 1 2; do
     fi
 done
 if [ "$PULLED" = 0 ]; then
-    M="${ALIYUN_MIRROR:-}"; M="${M#https://}"; M="${M#http://}"; M="${M%/}"
-    if [ -n "$M" ]; then
-        echo "      第 3 次：阿里云镜像加速器 $M"
+    for M in docker.m.daocloud.io docker.1ms.run; do
+        echo "      再试：公共镜像站 $M"
         if timeout 120 docker pull "$M/library/hello-world" >/dev/null 2>&1; then
-            PULLED=1; ok "官方源拉不动，阿里云镜像加速器可用（部署时第 3 次会用它）"
+            PULLED=1; ok "官方源拉不动，$M 可用（部署时官方失败后会用它）"
             docker rmi "$M/library/hello-world" >/dev/null 2>&1 || true
+            break
         fi
-    fi
+    done
 fi
 docker rmi docker.io/library/hello-world >/dev/null 2>&1 || true
-[ "$PULLED" = 1 ] || warn "官方源两次都没拉成${M:+，阿里云镜像加速器也不通}。
-      部署前在项目 .env 里填上阿里云镜像加速器地址（第 3 次会用它）：
-        ALIYUN_MIRROR=xxxxxxxx.mirror.aliyuncs.com
-      在 https://cr.console.aliyun.com「镜像工具 → 镜像加速器」里复制。"
+[ "$PULLED" = 1 ] || warn "官方源和两个公共镜像站都没拉成（也可能是镜像站要登录，部署时会在命令行里问你）。
+      先确认服务器能上外网，或临时挂代理；之后跑 ./deploy.sh。"
 
 echo
 echo "=================================================="
