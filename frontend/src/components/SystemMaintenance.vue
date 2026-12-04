@@ -33,6 +33,22 @@ let timer = null
 const agentOk = computed(() => status.value?.agent?.installed)
 const busy = computed(() => job.value && ['queued', 'running'].includes(job.value.status))
 
+// 一键更新下载压缩包的进度（2.34.1）：主机助手每秒写一次。GitHub 现打的包常常不给总大小，
+// 这时没有百分比，只显示已下载多少、速度
+const dl = computed(() => {
+  const p = job.value && job.value.progress
+  if (!p || p.phase !== 'download') return null
+  const total = p.total || 0
+  const pct = total ? Math.min(100, Math.floor((p.bytes / total) * 100)) : 0
+  return { ...p, total, pct, active: !p.done && job.value.status === 'running' }
+})
+function fmtBytes(n) {
+  n = Number(n) || 0
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB'
+  if (n >= 1024) return Math.round(n / 1024) + ' KB'
+  return n + ' B'
+}
+
 const STATUS = {
   queued: ['等待服务器接单', 'info'],
   running: ['正在执行', 'warning'],
@@ -87,7 +103,8 @@ async function poll() {
     if (err?.response?.status === 404) return
     offline.value += 1
   }
-  timer = setTimeout(poll, 3000)
+  // 正在下载时每秒问一次，进度条走得顺；其余时候 3 秒
+  timer = setTimeout(poll, dl.value && dl.value.active ? 1000 : 3000)
 }
 
 function finished(j) {
@@ -410,6 +427,30 @@ onUnmounted(stopPolling)
         <summary>导入前的试算报告</summary>
         <pre>{{ dryRun }}</pre>
       </details>
+      <div v-if="dl" class="dl">
+        <div class="dl-head">
+          <span>{{ dl.done ? '压缩包已下载' : '正在下载更新压缩包' }}</span>
+          <span class="muted">
+            {{ fmtBytes(dl.bytes) }}<template v-if="dl.total"> / {{ fmtBytes(dl.total) }}</template>
+            <template v-if="dl.active && dl.speed"> · {{ fmtBytes(dl.speed) }}/s</template>
+          </span>
+        </div>
+        <el-progress
+          v-if="dl.total"
+          :percentage="dl.pct"
+          :status="dl.done ? 'success' : ''"
+          :stroke-width="10"
+        />
+        <el-progress
+          v-else
+          :percentage="100"
+          :indeterminate="dl.active"
+          :duration="2"
+          :status="dl.done ? 'success' : ''"
+          :stroke-width="10"
+          :show-text="false"
+        />
+      </div>
       <pre v-if="job.log" ref="logBox" class="log">{{ job.log }}</pre>
     </div>
 
@@ -621,6 +662,19 @@ onUnmounted(stopPolling)
   cursor: pointer;
   margin-top: 10px;
   font-size: 13px;
+}
+.dl {
+  margin-top: 10px;
+}
+.dl-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.dl-head > span + span {
+  margin-left: 12px;
 }
 .log,
 .dry pre {

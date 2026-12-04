@@ -281,6 +281,11 @@ def test_agent_downloads_then_runs(tmp_path):
     log = (d / "log.txt").read_text(encoding="utf-8")
     assert "已下载：main.zip" in log and "args=main.zip" in log, log
     assert json.loads((d / "status.json").read_text())["status"] == "ok"
+    # 2.34.1：下载进度写在 progress.json，网页画进度条；下完 done=1、已下载 = 总大小
+    prog = json.loads((d / "progress.json").read_text(encoding="utf-8"))
+    size = len((site / "main.zip").read_bytes())
+    assert prog["phase"] == "download" and prog["done"] == 1, prog
+    assert prog["bytes"] == size and prog["total"] == size, prog
 
 
 def _no_github(srv) -> dict:

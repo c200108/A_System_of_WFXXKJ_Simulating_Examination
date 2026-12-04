@@ -169,14 +169,55 @@ check_latest() {   # $1 任务目录
     return 1
 }
 
+# 下载进度写进任务目录的 progress.json，网页「一键更新」详情里画进度条（2.34.1）：
+#   {"phase": "download", "url": ..., "bytes": 已下载字节, "total": 总字节（0 = 服务器没说）,
+#    "speed": 每秒字节, "done": 0/1}
+# GitHub 现打的压缩包一般不给总大小，这时网页只显示已下载多少、速度，不显示百分比。
+write_progress() {   # $1 url $2 已下载 $3 总大小 $4 速度 $5 是否结束
+    local u="${1//\\/\\\\}"; u="${u//\"/\\\"}"
+    printf '{"phase": "download", "url": "%s", "bytes": %s, "total": %s, "speed": %s, "done": %s}\n' \
+        "$u" "${2:-0}" "${3:-0}" "${4:-0}" "${5:-0}" > progress.json.tmp && mv -f progress.json.tmp progress.json
+}
+
+_zip_bytes() {   # 任务目录里正在下的 .zip 有多大（curl -J 拿到文件名之前还没有文件）
+    local f; f="$(ls -t ./*.zip 2>/dev/null | head -1)"
+    if [ -n "$f" ]; then stat -c %s "$f" 2>/dev/null || echo 0; else echo 0; fi
+}
+
+_zip_total() {   # 先问一下总大小；问不到（GitHub 现打的包常常不给）就是 0
+    curl -fsSIL --connect-timeout 10 --max-time 20 "$1" 2>/dev/null | tr -d '\r' \
+        | awk 'tolower($1)=="content-length:" {n=$2} END {print (n ~ /^[0-9]+$/) ? n : 0}'
+}
+
+# _curl_with_progress <url>：后台下载，每秒把进度写一次 progress.json；返回 curl 的退出码
+_curl_with_progress() {
+    local url="$1" pid rc total last=0 cur speed
+    total="$(_zip_total "$url")"
+    write_progress "$url" 0 "$total" 0 0
+    # -J 按服务器给的文件名存（GitHub 给的是 仓库名-main.zip）
+    curl -fL --retry 2 --connect-timeout 20 --max-time 900 -sS -O -J "$url" &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        cur="$(_zip_bytes)"
+        speed=$(( cur > last ? cur - last : 0 ))
+        last="$cur"
+        write_progress "$url" "$cur" "$total" "$speed" 0
+    done
+    wait "$pid"; rc=$?
+    cur="$(_zip_bytes)"
+    [ "$rc" = 0 ] && [ "${total:-0}" = 0 ] && total="$cur"
+    write_progress "$url" "$cur" "$total" 0 1
+    return "$rc"
+}
+
 download_zip() {   # 在当前目录（任务目录）里下载，文件名用 GitHub 给的
     local url
     command -v curl >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq curl; }
     for url in "$REPO_ZIP_URL" $(mirror_urls | sort -u); do
         echo "      下载：$url"
         rm -f ./*.zip
-        # -J 按服务器给的文件名存（GitHub 给的是 仓库名-main.zip）
-        if curl -fL --retry 2 --connect-timeout 20 --max-time 900 -sS -O -J "$url"; then
+        if _curl_with_progress "$url"; then
             local got; got="$(ls -t ./*.zip 2>/dev/null | head -1)"
             if [ -n "$got" ] && unzip -tq "$got" >/dev/null 2>&1; then
                 echo "      已下载：$(basename "$got")（$(du -h "$got" | cut -f1)）"
