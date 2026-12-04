@@ -39,7 +39,7 @@ def test_有按扩展名的正则时_转给后端的前缀都带脱字符():
 def test_配图转给后端():
     text = _text()
     block = text.split("location ^~ /uploads/", 1)[1].split("}", 1)[0]
-    assert "proxy_pass http://backend:8000" in block
+    assert "proxy_pass $backend_upstream;" in block
 
 
 # ---------------------------------------------------------------- 可选的 HTTPS
@@ -105,7 +105,9 @@ def test_openlist不写死在proxy_pass里_它没起来前端照样能启动():
     text = _cloud()
     assert "proxy_pass http://openlist" not in text
     assert "set $openlist_upstream http://openlist:5244;" in text
-    assert "resolver 127.0.0.11" in text
+    # resolver 在 base.conf 里（每个 server 都 include，一个 server 里只能写一次）
+    assert "resolver 127.0.0.11" not in text
+    assert "resolver 127.0.0.11" in re.sub(r"#.*", "", (NGINX / "base.conf").read_text(encoding="utf-8"))
     assert text.count("proxy_pass $openlist_upstream;") == 3
 
 
@@ -114,7 +116,8 @@ def test_上传先问后端额度_绕得过额度的接口一律挡掉():
     put = text.split("location ~ ^/cloud/api/fs/(put|form)$", 1)[1].split("}", 1)[0]
     assert "auth_request /_cloud_gate;" in put
     gate = text.split("location = /_cloud_gate {", 1)[1].split("}", 1)[0]
-    assert "internal;" in gate and "proxy_pass http://backend:8000/api/cloud/gate;" in gate
+    assert "internal;" in gate
+    assert "set $backend_gate http://backend:8000/api/cloud/gate;" in gate and "proxy_pass $backend_gate;" in gate
     assert "proxy_pass_request_body off;" in gate and "X-Upload-Length $http_content_length" in gate
     groups = re.findall(r"location ~ \^/cloud/api/fs/\(([^)]*)\)", text)
     blocked = next(g for g in groups if "multipart/" in g).split("|")
@@ -155,3 +158,37 @@ def test_在线编辑office_转给onlyoffice_它不在也不影响前端启动()
     assert "proxy_pass $onlyoffice_upstream;" in block and "rewrite ^/office(/.*)$ $1 break;" in block
     assert "proxy_set_header Upgrade $http_upgrade;" in block
     assert "X-Forwarded-Host $http_host/office" in block
+
+
+# ---------------------------------------------------------------- 后端地址运行时解析（2.33.4）
+def _bare(path):
+    return re.sub(r"#.*", "", path.read_text(encoding="utf-8"))
+
+
+def test_后端不写死在proxy_pass里_后端容器重建换了IP也不用重启前端():
+    """真出过：一键更新把后端容器重建了、前端镜像没变没被重建，nginx 还连着旧 IP，所有 /api/ 都 502。
+    写死的 http://backend:8000 只在 nginx 启动时解析一次；放进变量，由 docker 内置 DNS 现查。"""
+    for p in sorted(NGINX.glob("*.conf")):
+        for line in _bare(p).splitlines():
+            m = re.search(r"proxy_pass\s+http://backend\b", line)
+            assert not m, f"{p.name} 里还有写死的后端地址：{line.strip()}"
+
+
+def test_后端地址变量和resolver在每个server都include的base_conf里():
+    base = _bare(NGINX / "base.conf")
+    assert re.search(r"^resolver 127\.0\.0?\.11 ipv6=off valid=\d+s;", base, re.M)
+    assert "set $backend_upstream http://backend:8000;" in base
+    # 一个 server 里 resolver 只能写一次：除了 base.conf，别的文件不能再写
+    for p in NGINX.glob("*.conf"):
+        if p.name != "base.conf":
+            assert "resolver " not in _bare(p), f"{p.name} 不要再写 resolver（base.conf 里已经有了）"
+    # 80 和 443 两个 server 都要 include base.conf，变量才在
+    https = (NGINX / "https.conf").read_text(encoding="utf-8")
+    assert https.count("include /etc/nginx/exam/base.conf;") == 2
+    assert (FRONT / "nginx.conf").read_text(encoding="utf-8").count("include /etc/nginx/exam/base.conf;") == 1
+
+
+def test_转给后端的地方都用变量():
+    text = _text()
+    assert text.count("proxy_pass $backend_upstream;") == 4  # /api/system/、/api/、/uploads/、/docs
+    assert "proxy_pass $backend_upstream;" in text.split("location ^~ /uploads/", 1)[1].split("}", 1)[0]

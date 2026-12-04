@@ -208,6 +208,18 @@ rollback_code() {
     fi
 }
 
+# 后端（或数据库）容器重建后，让前端 nginx 重新解析后端地址。
+# 2.33.4 起 nginx 配置里后端地址已经是运行时解析，这一步是保底：
+# 万一前端容器还在跑旧配置（写死的后端 IP），后端换了 IP 会全站 502。reload 不断连接，每次都做也无害。
+reload_frontend() {
+    if docker compose exec -T frontend nginx -s reload >/dev/null 2>&1; then
+        ok "已让前端重新连接后端"
+    else
+        warn "前端 nginx 重载没成功，改为重启前端容器"
+        docker compose restart frontend 2>&1 | sed 's/^/        /'
+    fi
+}
+
 # ---------------------------------------------------------------- 4 构建（旧容器照常服务）
 step "[4/6] 构建新镜像（几分钟；这期间网站照常能用）..."
 # 先官方 docker.io 两次，再试 DaoCloud、1ms 两个公共镜像站（要登录时命令行里问），见 scripts/lib-images.sh
@@ -248,6 +260,7 @@ if [ "$READY" != 1 ]; then
       把上面的日志发给维护者。"
 fi
 ok "新后端健康检查通过，数据库结构已自动升级"
+reload_frontend
 
 # ---------------------------------------------------------------- 6 合并配置、对账
 step "[6/6] 合并 config.yaml、核对数据..."
