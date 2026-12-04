@@ -124,6 +124,10 @@ def _job_view(job_dir: Path, log_tail: int = 0) -> dict:
         "finished_at": st.get("finished_at", ""),
         "message": st.get("message", ""),
     }
+    # 一键更新下载压缩包的进度（2.34.1，主机助手每秒写一次）：网页画进度条
+    prog = _read_json(job_dir / "progress.json")
+    if prog:
+        out["progress"] = {k: prog.get(k) for k in ("phase", "bytes", "total", "speed", "done")}
     if log_tail:
         log = job_dir / "log.txt"
         try:
