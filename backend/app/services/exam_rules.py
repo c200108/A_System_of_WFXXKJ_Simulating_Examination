@@ -31,7 +31,7 @@ from sqlalchemy import delete, select
 
 from .. import clock
 from ..models import Exam, ExamDraw, ExamSubmission
-from .exam import load_draw_items, load_items, wants_shuffle
+from .exam import ItemCache, load_draw_items, load_items, load_questions, wants_shuffle
 
 REDRAW_TYPES = ("选择题", "判断题", "填空题")
 DRAW_KEEP = timedelta(days=14)
@@ -92,13 +92,31 @@ def items_for(db, exam: Exam, draw_key: str | None) -> tuple[list[dict], str]:
 
 
 def all_items(db, exam: Exam) -> list[dict]:
-    """成绩页、分析、导出用：原卷的题 + 这场考试里交过的各份重抽卷用到的题（按 id 去重）。"""
-    out = load_items(db, exam.paper)
-    seen = {it["id"] for it in out}
+    """成绩页、分析、导出用：原卷的题 + 这场考试里交过的各份重抽卷用到的题（按 id 去重）。
+
+    同一道题在好几份卷子里都有时，认**最先出现**的那一份（原卷 → 各份重抽卷按存的先后）。
+
+    2.34.0 提速（结果和以前逐字段一样）：
+    - 所有卷子用到的题一次批量取回（load_questions），SQL 条数和卷子份数无关；
+    - 一份重抽卷里的题如果前面全都出现过，这份卷子对结果没有任何影响，直接跳过；
+    - 要处理的卷子里，同一道题同一分值只还原一次（ItemCache）。
+    """
     keys = {s.draw_key for s in exam.submissions if s.draw_key}
-    for draw in db.scalars(select(ExamDraw).where(ExamDraw.exam_id == exam.id, ExamDraw.key.in_(keys))) \
-            if keys else []:
-        for it in load_draw_items(db, exam, json.loads(draw.items_json or "[]")):
+    draws = []
+    if keys:
+        for draw in db.scalars(select(ExamDraw).where(ExamDraw.exam_id == exam.id, ExamDraw.key.in_(keys))):
+            draws.append(json.loads(draw.items_json or "[]"))
+    paper_ids = [it.question_id for it in exam.paper.items] if exam.paper else []
+    qmap = load_questions(db, paper_ids + [r[0] for rows in draws for r in rows])
+
+    out = load_items(db, exam.paper, qmap)
+    seen = {it["id"] for it in out}
+    cache = ItemCache()
+    for rows in draws:
+        # 只有这份卷子里有前面没出现过的题，才会往结果里加东西；没有就整份跳过
+        if all(r[0] in seen or r[0] not in qmap for r in rows):
+            continue
+        for it in load_draw_items(db, exam, rows, qmap, cache):
             if it["id"] not in seen:
                 seen.add(it["id"])
                 out.append(it)
