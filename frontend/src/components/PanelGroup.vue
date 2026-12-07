@@ -16,6 +16,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isV2 } from '../uiLayout'
 import { v2 } from '../v2/store'
+import PanelScope from '../v2/PanelScope.vue'
 
 const props = defineProps({
   /**
@@ -97,7 +98,11 @@ function pickTab(key) {
 watch(
   () => route.query.panel,
   q => {
-    if (isV2.value && q && q !== active.value) showTab(String(q))
+    if (!isV2.value) return
+    // 侧栏点回不带 ?panel 的地址（如从「打字学情」点「考试」）：回到默认标签
+    const key = q ? String(q) : props.defaultKey || props.panels[0]?.key || ''
+    if (key && key !== active.value) showTab(key)
+    if (!q && active.value) router.replace({ path: route.path, query: { ...route.query, panel: active.value } })
   }
 )
 
@@ -164,7 +169,7 @@ function collapseAll() {
       </button>
     </div>
     <section v-for="p in panels" v-show="active === p.key" :key="p.key" class="pg2-panel">
-      <component :is="p.component" v-if="mounted.has(p.key)" />
+      <PanelScope v-if="mounted.has(p.key)" :on="active === p.key"><component :is="p.component" /></PanelScope>
     </section>
   </div>
 

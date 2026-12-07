@@ -536,29 +536,69 @@ onUnmounted(stopPolling)
 </template>
 
 <style scoped>
-/* v2：三张卡上下排，卡内行左右留白 */
+/* v2：左右两列 —— 左边数据备份，右边系统更新在上、学生客户端在下；字号、行距收小一档 */
 .v2m .cols {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 'backup update' 'backup client';
+  align-items: start;
+  grid-gap: 16px;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.v2m #set-backup {
+  grid-area: backup;
+}
+.v2m #set-update {
+  grid-area: update;
+}
+.v2m #set-client {
+  grid-area: client;
+}
+@media (max-width: 1180px) {
+  .v2m .cols {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'backup' 'update' 'client';
+  }
 }
 .v2m .box.v2-card {
   scroll-margin-top: 80px;
   padding: 0;
-  margin-bottom: 16px;
+  margin-bottom: 0;
+}
+.v2m .box :deep(.v2-card-h) {
+  min-height: 48px;
+  padding: 0 16px;
+}
+.v2m .box :deep(.v2-card-h h3) {
+  font-size: 16px;
+}
+.v2m .box :deep(.v2-card-h .sub) {
+  font-size: 13px;
 }
 .v2m .box .row {
-  margin: 0 20px;
-  padding: 16px 0;
+  margin: 0 16px;
+  padding: 12px 0;
 }
 .v2m .box .agent,
 .v2m .box .agent-ok {
-  margin: 16px 20px 0;
+  margin: 12px 16px 0;
   width: auto;
+  font-size: 12.5px;
 }
 .v2m .what > b {
-  font-size: 15px;
+  font-size: 14px;
 }
 .v2m .what span {
+  font-size: 13px;
+}
+.v2m .box :deep(.el-button) {
+  height: 32px;
+  padding: 0 14px;
   font-size: 14px;
+}
+.v2m .fname {
+  font-size: 12.5px;
 }
 .v2m .job,
 .v2m .up {

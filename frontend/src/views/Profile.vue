@@ -7,7 +7,7 @@
  * 都得管理员来，接口那边也是这么限的，不是光靠这里不显示。
  */
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { currentUser, setUser } from '../auth'
@@ -20,6 +20,7 @@ import V2Icon from '../v2/V2Icon.vue'
 import { useV2Head } from '../v2/store'
 
 const route = useRoute()
+const router = useRouter()
 const binCard = ref()
 
 // v2：页头换成名片，自己画
@@ -66,7 +67,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-  if (isV2.value) loadLogs()
+  if (isV2.value) {
+    loadLogs()
+    // v2 回收站只在「系统设置」：老地址 ?panel=recycle 转过去
+    if (route.query.panel === 'recycle') return router.replace({ path: '/js/settings', query: { panel: 'recycle' } })
+  }
   // 从右上角「数据回收站」点进来的，直接滚到回收站
   if (route.query.panel === 'recycle') {
     await nextTick()
@@ -124,7 +129,7 @@ async function savePassword() {
       <div class="v2-card">
         <div class="v2-card-h"><h3>个人资料</h3><span class="sub">登录名和角色不能自己改</span></div>
         <div class="v2-card-b">
-          <el-form label-width="96px" label-position="left">
+          <el-form label-width="112px" label-position="left">
             <el-form-item label="姓名">
               <el-input v-model="profile.name" maxlength="64" placeholder="显示在顶栏和反馈回复的署名上" />
             </el-form-item>
@@ -141,7 +146,7 @@ async function savePassword() {
       <div class="v2-card">
         <div class="v2-card-h"><h3>修改密码</h3><span class="sub">改完当前登录不会掉线</span></div>
         <div class="v2-card-b">
-          <el-form label-width="96px" label-position="left">
+          <el-form label-width="112px" label-position="left">
             <el-form-item label="原密码">
               <el-input v-model="pwd.old_password" type="password" show-password autocomplete="current-password" />
             </el-form-item>
@@ -177,13 +182,8 @@ async function savePassword() {
 
     <div class="v2-card setbar">
       <V2Icon name="set" :size="20" />
-      <span>{{ user?.is_root ? '主题、数据备份、系统更新与学生端设置在「系统设置」里统一管理。' : '数据回收站也可以在「系统设置」里打开。' }}</span>
+      <span>{{ user?.is_root ? '界面与字体、数据备份、系统更新、学生端设置和数据回收站在「系统设置」里。' : '界面版本和数据回收站在「系统设置」里。' }}</span>
       <el-button @click="$router.push('/js/settings')">打开系统设置</el-button>
-    </div>
-
-    <div ref="binCard" class="v2-card">
-      <div class="v2-card-h"><h3>数据回收站</h3><span class="sub">删掉的内容保留 7 天，可以还原</span></div>
-      <div class="v2-card-b"><RecycleBin /></div>
     </div>
   </div>
 
@@ -331,6 +331,27 @@ async function savePassword() {
 }
 .v2-dot.bad {
   color: #e05252;
+}
+.pf2 :deep(.cloudcard) {
+  margin: 0 0 16px;
+  border-radius: 12px;
+  border-color: var(--el-border-color-light);
+}
+.pf2 :deep(.cloudcard > .el-card__header) {
+  padding: 0 20px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+}
+.pf2 :deep(.cloudcard > .el-card__header > .head) {
+  flex: 1;
+}
+.pf2 :deep(.cloudcard .ch) {
+  font-size: 18px;
+  font-weight: 700;
+}
+.pf2 :deep(.cloudcard > .el-card__body) {
+  padding: 18px 20px;
 }
 .setbar {
   display: flex;

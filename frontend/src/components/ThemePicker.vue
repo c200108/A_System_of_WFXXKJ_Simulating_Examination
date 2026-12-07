@@ -129,7 +129,7 @@ const swatch = t => ({
       </button>
     </div>
     <p v-if="localLayout && localLayout !== siteLayout" class="lnote">
-      这台电脑自己选了{{ localLayout === 'v2' ? '新版 v2' : '经典版' }}（右上角菜单里切的），不跟全站。
+      这台电脑自己选了{{ localLayout === 'v2' ? '新版 v2' : '经典版' }}（在「系统设置 → 本机界面」里选的），不跟全站。
       <el-button link type="primary" @click="setLocalLayout('')">改回跟随全站</el-button>
     </p>
 
