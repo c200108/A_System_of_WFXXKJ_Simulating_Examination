@@ -17,6 +17,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, download } from '../api'
 import { currentUser } from '../auth'
 import CheckinBox from '../components/CheckinBox.vue'
+import { useRouter } from 'vue-router'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Chips from '../v2/V2Chips.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import { setBadge } from '../v2/store'
 
 // 在线座次：表格库（Jspreadsheet CE + ExcelJS）几百 KB，只有点开「查看」才下载
 const SeatSheet = defineAsyncComponent(() => import('../components/SeatSheet.vue'))
@@ -187,6 +194,8 @@ async function load() {
   loading.value = true
   try {
     rows.value = await api.classes({ include_inactive: true })
+    setBadge('classes', rows.value.length)
+    if (isV2.value) api.v2ClassOnline().then(r => (online.value = r || {})).catch(() => {})
     if (isAdmin.value) teachers.value = await api.listUsers()
     // 列表刷新后把已经不存在的班从勾选里去掉，否则批量操作会带上幽灵 id
     const live = new Set(rows.value.map(c => c.id))
@@ -208,6 +217,61 @@ const grouped = computed(() => {
 })
 
 const noOwner = computed(() => rows.value.filter(c => !c.owner_id).length)
+
+// ---------------------------------------------------------------- v2（2.35.0）
+const router = useRouter()
+const online = ref({})            // {班级 id: 在线学生端台数}
+const v2kw = ref('')
+const v2grade = ref('')
+const v2owner = ref(null)
+const v2chip = ref('all')
+const mineN = computed(() => rows.value.filter(c => c.owner_id === currentUser.value?.id).length)
+const v2chips = computed(() => [
+  { key: 'all', label: '全部班级', count: rows.value.length },
+  { key: 'mine', label: '我带的班', count: mineN.value },
+  { key: 'orphan', label: '未分配老师', count: noOwner.value }
+])
+const v2teachers = computed(() => {
+  const m = new Map()
+  rows.value.forEach(c => c.owner_id && m.set(c.owner_id, c.owner_name || '老师'))
+  return [...m.entries()].map(([id, name]) => ({ id, name }))
+})
+const v2grouped = computed(() => {
+  const k = v2kw.value.trim()
+  return grouped.value
+    .filter(g => !v2grade.value || g.grade === v2grade.value)
+    .map(g => ({
+      grade: g.grade,
+      all: g.list,
+      list: g.list.filter(
+        c =>
+          (!k || c.display.includes(k)) &&
+          (!v2owner.value || c.owner_id === v2owner.value) &&
+          (v2chip.value === 'all' ||
+            (v2chip.value === 'mine' && c.owner_id === currentUser.value?.id) ||
+            (v2chip.value === 'orphan' && !c.owner_id))
+      )
+    }))
+    .filter(g => g.list.length)
+})
+const gradeStu = list => list.reduce((n, c) => n + (c.student_count || 0), 0)
+function gradeOwner(g) {
+  picked.value = g.all.map(c => c.id)
+  openOwnerDlg()
+}
+function cardCmd(cmd, c) {
+  if (cmd === 'rename') openEdit(c)
+  else if (cmd === 'remove') remove(c)
+  else if (cmd === 'seat-view') openSeat(c)
+  else if (cmd === 'seat-change') pickSeat(c)
+  else if (cmd === 'seat-remove') removeSeat(c)
+}
+function goRoster(c) {
+  router.push({ path: '/js/students', query: { panel: 'students', class: c.id } })
+}
+async function goLogs(c) {
+  await openDetail(c)
+}
 
 // ---------- 班级详情 ----------
 const detail = ref(null)          // 当前打开的班级
@@ -428,6 +492,124 @@ async function doBulkOwner() {
 </script>
 
 <template>
+  <!-- ================= v2 ================= -->
+  <template v-if="isV2">
+    <V2Act v-if="isAdmin">
+      <el-button @click="batchDlg = true">按年级批量建班</el-button>
+      <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="16" />新建班级</el-button>
+    </V2Act>
+    <V2Tip v-if="isAdmin && noOwner" tone="warn" link="去分配" @link="v2chip = 'orphan'">
+      还有 <b>{{ noOwner }}</b> 个班没有分配老师，这些班的学生只能收到管理员发的考试。
+    </V2Tip>
+    <V2Tip v-else-if="!isAdmin">
+      这里显示全校班级，标「我的班」的是你带的班，发考试时只能选这些班。点卡片空白处打开在线座次；增删改和分配由管理员操作。
+    </V2Tip>
+    <div v-if="isAdmin && picked.length" class="v2-batch cls2b">
+      <b>已选 {{ picked.length }} 个班</b>
+      <el-button size="small" @click="openOwnerDlg">批量分配老师</el-button>
+      <el-button size="small" type="danger" @click="removePicked">批量删除</el-button>
+      <span class="grow" />
+      <a @click="picked = []">取消选择</a>
+    </div>
+    <div v-loading="loading" class="v2-card">
+      <div class="v2-bar">
+        <el-input v-model="v2kw" clearable placeholder="搜班级名" style="width: 170px">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <el-select v-model="v2grade" clearable placeholder="全部年级" style="width: 120px">
+          <el-option v-for="g in grouped" :key="g.grade" :label="g.grade" :value="g.grade" />
+        </el-select>
+        <el-select v-model="v2owner" clearable placeholder="全部老师" style="width: 120px">
+          <el-option v-for="t in v2teachers" :key="t.id" :label="t.name" :value="t.id" />
+        </el-select>
+        <V2Chips v-model="v2chip" :items="v2chips" />
+        <span class="grow" />
+        <el-checkbox v-if="isAdmin && rows.length" :model-value="picked.length === rows.length && rows.length > 0" @change="toggleAll">全选</el-checkbox>
+      </div>
+      <el-empty v-if="!rows.length && !loading" description="还没有班级，先用「按年级批量建班」建一批" :image-size="80" />
+      <el-empty v-else-if="!v2grouped.length && !loading" description="没有符合条件的班级" :image-size="70" />
+      <div v-for="g in v2grouped" :key="g.grade" class="gb2">
+        <div class="gh2">
+          <el-checkbox
+            v-if="isAdmin"
+            :model-value="gradeAllPicked(g.all)"
+            :indeterminate="gradeSomePicked(g.all)"
+            @change="toggleGrade(g.all, $event)"
+          />
+          <h3>{{ g.grade }}</h3>
+          <span class="v2-st">{{ g.all.length }} 个班</span>
+          <span class="gs">共 {{ gradeStu(g.all) }} 名学生</span>
+          <span class="grow" />
+          <a v-if="isAdmin" class="v2-link" @click="gradeOwner(g)">本年级批量分配老师</a>
+        </div>
+        <div class="cg2">
+          <article
+            v-for="c in g.list"
+            :key="c.id"
+            class="cc2"
+            :class="{ on: isPicked(c.id), orphan: !c.owner_id }"
+            :title="`点击空白处打开 ${c.display} 的在线座次`"
+            @click="onCardClick($event, c)"
+          >
+            <div class="h">
+              <el-checkbox v-if="isAdmin" :model-value="isPicked(c.id)" @change="togglePick(c.id, $event)" />
+              <b>{{ c.name }}</b>
+              <span v-if="c.owner_id === currentUser?.id" class="v2-st green">我的班</span>
+              <span v-if="online[c.id]" class="v2-dot ol">{{ online[c.id] }} 台在线</span>
+              <span class="grow" />
+              <el-dropdown v-if="isAdmin || canSeat(c)" trigger="click" @command="cmd => cardCmd(cmd, c)">
+                <a class="more"><V2Icon name="more" :size="18" /></a>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="c.seat_kind" command="seat-view">{{ c.seat_kind === 'image' ? '看座次表图片' : '下载座次表' }}</el-dropdown-item>
+                    <el-dropdown-item v-if="canSeat(c)" command="seat-change">{{ c.seat_kind ? '更换座次表' : '上传座次表' }}</el-dropdown-item>
+                    <el-dropdown-item v-if="c.seat_kind && canSeat(c)" command="seat-remove">删除座次表</el-dropdown-item>
+                    <el-dropdown-item v-if="isAdmin" command="rename" divided>改名</el-dropdown-item>
+                    <el-dropdown-item v-if="isAdmin" command="remove" class="danger-item">删除班级</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+            <div class="n"><b>{{ c.student_count }}</b><span>名学生</span></div>
+            <div class="row">
+              <span class="l">任课老师</span>
+              <el-select
+                v-if="isAdmin"
+                :model-value="c.owner_id"
+                placeholder="未分配老师"
+                clearable
+                size="small"
+                class="os"
+                @change="setOwner(c, $event ?? null)"
+              >
+                <el-option
+                  v-for="t in teachers"
+                  :key="t.id"
+                  :label="`${t.name || t.username}${t.role === 'admin' ? '（管理员）' : ''}`"
+                  :value="t.id"
+                  :disabled="!t.is_active"
+                />
+              </el-select>
+              <span v-else>{{ c.owner_name || '未分配' }}</span>
+            </div>
+            <div class="row" v-loading="seatBusy === c.id">
+              <span class="l">座次表</span>
+              <a v-if="c.seat_kind" class="v2-link" :title="c.seat_name" @click="openSeat(c)">{{ c.seat_kind === 'image' ? '看图片' : '下载' }}</a>
+              <a v-else-if="canSeat(c)" class="v2-link" @click="pickSeat(c)">上传</a>
+              <span v-else class="muted">未上传</span>
+            </div>
+            <div class="ft">
+              <a class="v2-link" @click="openDetail(c)">在线座次</a>
+              <a class="v2-link" @click="goLogs(c)">课堂日志</a>
+              <a class="v2-link" @click="goRoster(c)">学生名单</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template v-else>
   <el-card shadow="never" class="page-card">
     <template #header>
       <div class="head">
@@ -460,11 +642,12 @@ async function doBulkOwner() {
     <el-button size="small" type="primary" @click="openOwnerDlg">批量分配老师</el-button>
     <el-button size="small" type="danger" @click="removePicked">批量删除</el-button>
   </el-card>
+  </template>
 
   <!-- 座次表上传用的隐藏文件框，所有班共用一个 -->
   <input ref="seatInput" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.xls,.xlsx" hidden @change="onSeatFile" />
 
-  <el-card v-loading="loading" shadow="never">
+  <el-card v-if="!isV2" v-loading="loading" shadow="never">
     <el-empty v-if="!rows.length && !loading" description="还没有班级，先用「按年级批量建班」建一批" :image-size="80" />
 
     <div v-if="isAdmin && rows.length" class="allbar">
@@ -706,6 +889,120 @@ async function doBulkOwner() {
 </template>
 
 <style scoped>
+.cls2b {
+  margin: 0 0 16px;
+}
+.gb2 {
+  padding: 16px 20px 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.gh2 {
+  display: flex;
+  align-items: center;
+  margin-bottom: 14px;
+  white-space: nowrap;
+}
+.gh2 .el-checkbox {
+  margin-right: 10px;
+  height: auto;
+}
+.gh2 h3 {
+  margin: 0 10px 0 0;
+  font-size: 20px;
+}
+.gh2 .gs {
+  margin-left: 12px;
+  color: var(--el-text-color-secondary);
+}
+.gh2 .grow,
+.cc2 .grow {
+  flex: 1;
+}
+.cg2 {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -16px;
+}
+.cc2 {
+  flex: 0 0 calc(33.333% - 16px);
+  box-sizing: border-box;
+  margin: 0 16px 16px 0;
+  padding: 14px 18px 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+  cursor: pointer;
+}
+@media (min-width: 1700px) {
+  .cc2 {
+    flex-basis: calc(25% - 16px);
+  }
+}
+.cc2:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+.cc2.on {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+.cc2 .h {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.cc2 .h .el-checkbox {
+  margin-right: 8px;
+  height: auto;
+}
+.cc2 .h > b {
+  margin-right: 8px;
+  font-size: 18px;
+}
+.cc2 .h .v2-st {
+  margin-right: 8px;
+}
+.cc2 .ol {
+  font-size: 13px;
+}
+.cc2 .more {
+  display: inline-flex;
+  color: var(--el-text-color-regular);
+}
+.cc2 .n {
+  margin: 8px 0 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.cc2 .n b {
+  font-size: 30px;
+  margin-right: 8px;
+}
+.cc2 .n span {
+  color: var(--el-text-color-secondary);
+}
+.cc2 .row {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  white-space: nowrap;
+}
+.cc2 .row .l {
+  width: 72px;
+  flex: none;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+}
+.cc2 .os {
+  flex: 1;
+  max-width: 180px;
+}
+.cc2 .ft {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 10px;
+  white-space: nowrap;
+}
 .seatpanel {
   position: fixed;
   top: 64px;

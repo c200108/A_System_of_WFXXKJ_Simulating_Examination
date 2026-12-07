@@ -106,14 +106,16 @@ function toggleGrade(g, on) {
   gap: 5px;
 }
 .chip {
-  padding: 1px 10px;
+  padding: 0 10px;
   height: 24px;
+  white-space: nowrap;
   border: 1px solid var(--el-border-color);
   border-radius: 12px;
   background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   font: inherit;
   font-size: 12.5px;
+  line-height: 22px; /* 写在 font 简写后面：外层表单行高会被继承，文字会下沉 */
   cursor: pointer;
 }
 .chip:hover {

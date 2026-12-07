@@ -10,7 +10,7 @@ import { applyTheme } from './theme'
 export const siteConfig = reactive({
   school: '',
   // 界面主题、字号（2.22.0），见 theme.js
-  ui: { theme: 'default', font: 'large', font_zh: 'system', font_en: 'times' },
+  ui: { theme: 'default', font: 'large', font_zh: 'system', font_en: 'times', layout: 'v1' },
   // 平台门面：名称、标签页图标、页脚备注。改 config.yaml 重启后端即生效。
   site: {
     title: '信息科技教学平台',

@@ -15,9 +15,26 @@ import CloudCard from '../components/CloudCard.vue'
 import RecycleBin from '../components/RecycleBin.vue'
 import SystemMaintenance from '../components/SystemMaintenance.vue'
 import ThemePicker from '../components/ThemePicker.vue'
+import { isV2 } from '../uiLayout'
+import V2Icon from '../v2/V2Icon.vue'
+import { useV2Head } from '../v2/store'
 
 const route = useRoute()
 const binCard = ref()
+
+// v2：页头换成名片，自己画
+useV2Head(() => ({ hide: true }))
+const logs = ref([])
+async function loadLogs() {
+  try {
+    logs.value = await api.myLogins()
+  } catch {
+    logs.value = []
+  }
+}
+function fmt(t) {
+  return t ? String(t).replace('T', ' ').slice(5, 16) : ''
+}
 
 const loading = ref(false)
 const savingProfile = ref(false)
@@ -49,6 +66,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  if (isV2.value) loadLogs()
   // 从右上角「数据回收站」点进来的，直接滚到回收站
   if (route.query.panel === 'recycle') {
     await nextTick()
@@ -89,7 +107,87 @@ async function savePassword() {
 </script>
 
 <template>
-  <div class="page" v-loading="loading">
+  <!-- v2：名片 + 资料/密码并排 + 登录记录 + 系统设置入口 + 回收站 -->
+  <div v-if="isV2" v-loading="loading" class="pf2">
+    <div class="nc">
+      <div class="av">{{ initial }}</div>
+      <div class="who">
+        <h1>{{ user?.name || user?.username }}<span class="v2-st" :class="user?.role === 'admin' ? 'red' : 'blue'">{{ roleLabel }}</span></h1>
+        <p>
+          登录名 <b>{{ user?.username }}</b> · 启用于 {{ joined }} ·
+          {{ user?.role === 'admin' ? '看得到全校所有老师的考试与成绩' : '只看得到自己发布的考试和成绩' }}
+        </p>
+      </div>
+    </div>
+
+    <div class="v2-row">
+      <div class="v2-card">
+        <div class="v2-card-h"><h3>个人资料</h3><span class="sub">登录名和角色不能自己改</span></div>
+        <div class="v2-card-b">
+          <el-form label-width="96px" label-position="left">
+            <el-form-item label="姓名">
+              <el-input v-model="profile.name" maxlength="64" placeholder="显示在顶栏和反馈回复的署名上" />
+            </el-form-item>
+            <el-form-item label="任教年级班级">
+              <el-input v-model="profile.grade_class" maxlength="128" placeholder="如 七年级 1-4 班、八(2)(3)班" />
+            </el-form-item>
+            <el-form-item label="联系方式">
+              <el-input v-model="profile.contact" maxlength="64" placeholder="手机号或办公室电话，选填" />
+            </el-form-item>
+            <el-button type="primary" :loading="savingProfile" @click="saveProfile">保存资料</el-button>
+          </el-form>
+        </div>
+      </div>
+      <div class="v2-card">
+        <div class="v2-card-h"><h3>修改密码</h3><span class="sub">改完当前登录不会掉线</span></div>
+        <div class="v2-card-b">
+          <el-form label-width="96px" label-position="left">
+            <el-form-item label="原密码">
+              <el-input v-model="pwd.old_password" type="password" show-password autocomplete="current-password" />
+            </el-form-item>
+            <el-form-item label="新密码">
+              <el-input v-model="pwd.new_password" type="password" show-password autocomplete="new-password" placeholder="至少 6 位" />
+            </el-form-item>
+            <el-form-item label="确认新密码">
+              <el-input v-model="pwd.confirm" type="password" show-password autocomplete="new-password" @keyup.enter="savePassword" />
+            </el-form-item>
+            <el-button type="primary" :loading="savingPwd" @click="savePassword">修改密码</el-button>
+          </el-form>
+        </div>
+      </div>
+    </div>
+
+    <div class="v2-card">
+      <div class="v2-card-h"><h3>登录记录</h3><span class="sub">最近 10 次</span></div>
+      <div class="v2-card-b">
+        <el-table :data="logs" empty-text="还没有登录记录">
+          <el-table-column label="时间" width="160"><template #default="{ row }">{{ fmt(row.at) }}</template></el-table-column>
+          <el-table-column label="IP" prop="ip" width="180" />
+          <el-table-column label="设备" prop="device" min-width="200" />
+          <el-table-column label="结果" width="100">
+            <template #default="{ row }">
+              <span class="v2-dot" :class="{ bad: !row.ok }">{{ row.ok ? '成功' : '密码错误' }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </div>
+
+    <CloudCard />
+
+    <div class="v2-card setbar">
+      <V2Icon name="set" :size="20" />
+      <span>{{ user?.is_root ? '主题、数据备份、系统更新与学生端设置在「系统设置」里统一管理。' : '数据回收站也可以在「系统设置」里打开。' }}</span>
+      <el-button @click="$router.push('/js/settings')">打开系统设置</el-button>
+    </div>
+
+    <div ref="binCard" class="v2-card">
+      <div class="v2-card-h"><h3>数据回收站</h3><span class="sub">删掉的内容保留 7 天，可以还原</span></div>
+      <div class="v2-card-b"><RecycleBin /></div>
+    </div>
+  </div>
+
+  <div v-else class="page pf-page" v-loading="loading">
     <!-- 账号信息 -->
     <el-card shadow="never" class="idcard">
       <div class="idrow">
@@ -191,6 +289,59 @@ async function savePassword() {
 </template>
 
 <style scoped>
+.nc {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 20px;
+}
+.nc .av {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  margin-right: 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #5b7cfa, #3a62f0);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nc h1 {
+  margin: 0;
+  font-size: 28px;
+  white-space: nowrap;
+}
+.nc h1 .v2-st {
+  margin-left: 14px;
+  vertical-align: 5px;
+}
+.nc p {
+  margin: 6px 0 0;
+  font-size: 15.5px;
+  color: var(--el-text-color-secondary);
+}
+.nc p b {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--el-text-color-regular);
+}
+.pf2 .v2-row > .v2-card {
+  display: block;
+}
+.v2-dot.bad {
+  color: #e05252;
+}
+.setbar {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  font-size: 15.5px;
+}
+.setbar span {
+  flex: 1;
+  margin: 0 12px;
+}
 .page {
   max-width: 1000px;
   margin: 0 auto;

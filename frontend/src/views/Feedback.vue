@@ -14,6 +14,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { currentUser } from '../auth'
+import { isV2 } from '../uiLayout'
 
 const CATEGORIES = ['建议', '问题', '表扬', '其他']
 const CAT_TYPE = { 建议: 'primary', 问题: 'warning', 表扬: 'success', 其他: 'info' }
@@ -284,12 +285,235 @@ async function unpin(row) {
 
 const pinLabel = f => (f.pinned_until ? `置顶到 ${fmt(f.pinned_until).slice(5)}` : '置顶 · 不限期')
 
+// ---------- v2（2.35.0）：左列表右写反馈 ----------
+const v2tab = ref('list')
+const v2sort = ref('new')
+const v2list = computed(() => {
+  const rows = [...list.value]
+  if (v2sort.value === 'like') rows.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.like_count || 0) - (a.like_count || 0))
+  return rows
+})
+function avc(name) {
+  return 'c' + ((String(name || '?').charCodeAt(0) || 0) % 6)
+}
+
 const pendingRows = computed(() => manageRows.value.filter(r => r.status === 'pending'))
 const rejectedRows = computed(() => manageRows.value.filter(r => r.status === 'rejected'))
 </script>
 
 <template>
-  <div class="page">
+  <!-- ============ v2（2.35.0）============ -->
+  <div v-if="isV2" class="fb2">
+    <div class="fb2-main">
+      <div class="v2-tabs">
+        <button type="button" class="v2-tab" :class="{ on: v2tab === 'list' }" @click="v2tab = 'list'">
+          大家的反馈<span class="bd2">{{ list.length }}</span>
+        </button>
+        <template v-if="isAdmin">
+          <button type="button" class="v2-tab" :class="{ on: v2tab === 'pending' }" @click="v2tab = 'pending'">
+            待审核<span class="bd2">{{ pendingRows.length }}</span>
+          </button>
+          <button type="button" class="v2-tab" :class="{ on: v2tab === 'rejected' }" @click="v2tab = 'rejected'">
+            已拒绝<span class="bd2">{{ rejectedRows.length }}</span>
+          </button>
+        </template>
+      </div>
+
+      <template v-if="v2tab === 'list'">
+        <div class="fb2-bar">
+          <el-select v-model="filter" placeholder="全部类型" clearable style="width: 140px" @change="load">
+            <el-option v-for="c in CATEGORIES" :key="c" :label="c" :value="c" />
+          </el-select>
+          <el-select v-model="v2sort" style="width: 130px">
+            <el-option label="最新" value="new" />
+            <el-option label="最多赞同" value="like" />
+          </el-select>
+          <span class="grow" />
+          <a v-if="isAdmin && pending" class="v2-link" @click="v2tab = 'pending'">{{ pending }} 条待审核</a>
+          <span v-else-if="isTeacher && pending" class="cnt">{{ pending }} 条待审核</span>
+        </div>
+        <div v-loading="loading" class="v2-card fb2-list">
+          <el-empty v-if="!list.length && !loading" description="还没有人提过，来做第一个吧" :image-size="80" />
+          <article v-for="f in v2list" :key="f.id" class="fb2-it" :class="{ pin: f.pinned }">
+            <span class="v2-av" :class="avc(f.author)">{{ (f.author || '?').slice(0, 1) }}</span>
+            <div class="bd">
+              <div class="mt">
+                <b class="who">{{ f.author }}</b>
+                <el-tag :type="CAT_TYPE[f.category] || 'info'" size="small" effect="light">{{ f.category }}</el-tag>
+                <time>{{ fmt(f.created_at) }}</time>
+                <el-tag v-if="f.pinned" size="small" type="warning" effect="dark">{{ pinLabel(f) }}</el-tag>
+                <span class="grow" />
+                <span v-if="isAdmin" class="v2-ops">
+                  <a v-if="f.pinned" @click="unpin(f)">取消置顶</a>
+                  <a v-else @click="openPin(f)">置顶</a>
+                  <a class="warn" @click="review(f, 'rejected')">撤下</a>
+                  <a class="danger" @click="remove(f)">删除</a>
+                </span>
+              </div>
+              <p class="ct">{{ f.content }}</p>
+              <div v-if="f.images?.length" class="pics">
+                <img v-for="(src, i) in f.images" :key="src + i" :src="src" class="pic" alt="配图" loading="lazy" @click="openPreview(src)" />
+              </div>
+              <div v-if="f.replies?.length" class="replies">
+                <div v-for="r in f.replies" :key="r.id" class="reply">
+                  <span class="rtag" :class="{ admin: r.is_admin }">{{ r.author }}{{ r.is_admin ? '（管理员）' : '' }}</span>
+                  <span class="rtext">{{ r.content }}</span>
+                  <time class="rtime">{{ fmt(r.created_at) }}</time>
+                  <el-button v-if="isTeacher && canWithdraw(r)" link type="info" class="rdel" @click="removeReply(r.id)">撤回</el-button>
+                </div>
+              </div>
+              <div class="bar">
+                <button
+                  class="likebtn"
+                  :class="{ on: f.liked_by_me, off: !isTeacher }"
+                  :title="isTeacher ? (f.liked_by_me ? '取消点赞' : '点赞') : '登录后可以点赞'"
+                  :disabled="!isTeacher"
+                  @click="like(f)"
+                >
+                  <span class="thumb">👍</span>
+                  <span v-if="f.like_count">{{ f.like_count }}</span>
+                  <span v-else>赞同</span>
+                </button>
+                <a v-if="isTeacher" class="v2-link" @click="toggleReply(f.id)">{{ replyOpen === f.id ? '收起' : '回复' }}</a>
+                <span v-if="!isTeacher && f.like_count" class="anonlike">{{ f.like_count }} 位老师赞同</span>
+              </div>
+              <div v-if="replyOpen === f.id" class="replybox">
+                <el-input ref="replyRef" v-model="replyDraft[f.id]" type="textarea" :rows="2" maxlength="2000"
+                          placeholder="写给提交者看的，会公开显示，署你的名字" />
+                <div class="replyacts">
+                  <el-popover placement="top-start" :width="330" trigger="click">
+                    <template #reference><el-button size="small">😀 表情</el-button></template>
+                    <div class="emoji-grid">
+                      <button v-for="e in EMOJI" :key="e" class="emoji" @click="addEmojiToReply(f.id, e)">{{ e }}</button>
+                    </div>
+                  </el-popover>
+                  <span class="grow" />
+                  <el-button size="small" @click="replyOpen = null">取消</el-button>
+                  <el-button size="small" type="primary" @click="sendReply(f.id)">发布回复</el-button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </template>
+
+      <template v-else-if="v2tab === 'pending'">
+        <div v-if="picked.length" class="v2-batch flush">
+          <span>已选 <b>{{ picked.length }}</b> 条</span>
+          <a @click="reviewPicked('approved')">批量通过</a>
+          <a @click="reviewPicked('rejected')">批量拒绝</a>
+          <span class="grow" />
+          <a @click="picked = []">取消</a>
+        </div>
+        <div v-else class="fb2-bar"><span class="cnt">勾选后可批量通过、拒绝；只有管理员看得到这一栏</span></div>
+        <div class="v2-card fb2-list">
+          <el-empty v-if="!pendingRows.length" description="没有待审核的反馈" :image-size="60" />
+          <el-checkbox-group v-else v-model="picked">
+            <article v-for="f in pendingRows" :key="'p' + f.id" class="fb2-it">
+              <el-checkbox :value="f.id" class="pk" />
+              <span class="v2-av" :class="avc(f.author)">{{ (f.author || '?').slice(0, 1) }}</span>
+              <div class="bd">
+                <div class="mt">
+                  <b class="who">{{ f.author }}</b>
+                  <el-tag :type="CAT_TYPE[f.category] || 'info'" size="small" effect="light">{{ f.category }}</el-tag>
+                  <time>{{ fmt(f.created_at) }}</time>
+                  <span v-if="f.contact" class="contact">联系方式 {{ f.contact }}</span>
+                  <span class="grow" />
+                  <span class="v2-ops">
+                    <a @click="review(f, 'approved')">通过</a>
+                    <a class="warn" @click="review(f, 'rejected')">拒绝</a>
+                    <a class="danger" @click="remove(f)">删除</a>
+                  </span>
+                </div>
+                <p class="ct">{{ f.content }}</p>
+                <div v-if="f.images?.length" class="pics">
+                  <img v-for="(src, i) in f.images" :key="src + i" :src="src" class="pic" alt="配图" loading="lazy" @click="openPreview(src)" />
+                </div>
+              </div>
+            </article>
+          </el-checkbox-group>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="v2-card fb2-list">
+          <el-empty v-if="!rejectedRows.length" description="没有拒绝过任何反馈" :image-size="60" />
+          <article v-for="f in rejectedRows" :key="'r' + f.id" class="fb2-it off">
+            <span class="v2-av" :class="avc(f.author)">{{ (f.author || '?').slice(0, 1) }}</span>
+            <div class="bd">
+              <div class="mt">
+                <b class="who">{{ f.author }}</b>
+                <el-tag size="small" type="info">{{ f.category }}</el-tag>
+                <time>{{ fmt(f.created_at) }}</time>
+                <span v-if="f.review_note" class="note">原因：{{ f.review_note }}</span>
+                <span class="grow" />
+                <span class="v2-ops">
+                  <a @click="review(f, 'approved')">改为通过</a>
+                  <a class="danger" @click="remove(f)">删除</a>
+                </span>
+              </div>
+              <p class="ct">{{ f.content }}</p>
+            </div>
+          </article>
+        </div>
+      </template>
+    </div>
+
+    <!-- 右：写反馈 -->
+    <aside class="v2-card fb2-form">
+      <div class="v2-card-h"><h3>写反馈</h3></div>
+      <div class="v2-card-b">
+        <label class="lb">称呼</label>
+        <el-input v-model="form.author" placeholder="您的称呼" />
+        <label class="lb">联系方式（选填，不公开）</label>
+        <el-input v-model="form.contact" placeholder="手机号或邮箱" />
+        <label class="lb">类型</label>
+        <div class="fb2-seg">
+          <a v-for="c in CATEGORIES" :key="c" :class="{ on: form.category === c }" @click="form.category = c">{{ c }}</a>
+        </div>
+        <label class="lb">内容</label>
+        <el-input
+          ref="contentRef"
+          v-model="form.content"
+          type="textarea"
+          :rows="7"
+          maxlength="2000"
+          show-word-limit
+          placeholder="具体说说：想在哪个页面、做什么事、现在卡在哪里"
+          class="ta"
+        />
+        <div v-if="images.length" class="shots">
+          <div v-for="(src, i) in images" :key="src + i" class="shot">
+            <img :src="src" alt="配图" @click="openPreview(src)" />
+            <button class="drop" title="移除" @click="dropImage(i)">×</button>
+          </div>
+        </div>
+        <div class="fb2-tools">
+          <el-popover placement="bottom-start" :width="330" trigger="click">
+            <template #reference><el-button>😀 表情</el-button></template>
+            <div class="emoji-grid">
+              <button v-for="e in EMOJI" :key="e" class="emoji" @click="addEmojiToForm(e)">{{ e }}</button>
+            </div>
+          </el-popover>
+          <el-upload :http-request="uploadImage" :show-file-list="false" accept=".png,.jpg,.jpeg,.gif,.webp"
+                     :disabled="uploading || images.length >= MAX_IMAGES">
+            <el-button :loading="uploading" :disabled="images.length >= MAX_IMAGES">🖼 本地图片</el-button>
+          </el-upload>
+          <el-popover v-model:visible="urlBox" placement="bottom-start" :width="330" trigger="click">
+            <template #reference><el-button :disabled="images.length >= MAX_IMAGES">🔗 网络图片</el-button></template>
+            <div class="urlbox">
+              <el-input v-model="urlInput" size="small" placeholder="粘贴图片网址，https:// 开头" @keyup.enter="addUrl" />
+              <el-button size="small" type="primary" @click="addUrl">添加</el-button>
+            </div>
+          </el-popover>
+        </div>
+        <p class="tip2">最多 {{ MAX_IMAGES }} 张图。提交后<b>需管理员审核</b>才会公开展示，联系方式不公开。<template v-if="!isTeacher">不需要登录。</template></p>
+        <el-button type="primary" class="send" :loading="submitting" @click="submit">提交反馈</el-button>
+      </div>
+    </aside>
+  </div>
+
+  <div v-else class="page">
     <header class="hd">
       <h1>需求反馈</h1>
       <p class="sub">用着不顺手、想要什么新功能，都可以说。<b>不需要登录</b>，写完直接提交。</p>
@@ -365,34 +589,6 @@ const rejectedRows = computed(() => manageRows.value.filter(r => r.status === 'r
         <el-button type="primary" :loading="submitting" @click="submit">提交反馈</el-button>
       </div>
     </el-card>
-
-    <!-- 点缩略图看大图 -->
-    <el-dialog
-      :model-value="!!pinRow"
-      title="置顶这条反馈"
-      width="min(92vw, 420px)"
-      align-center
-      @close="pinRow = null"
-    >
-      <p class="pintip">
-        置顶后显示在教师端每个页面顶上的黄条里。最多同时置顶 5 条（现在 {{ pinnedCount }} 条）。
-      </p>
-      <el-form label-width="72px">
-        <el-form-item label="置顶多久">
-          <el-select v-model="pinDays" style="width: 180px">
-            <el-option v-for="d in PIN_DAYS" :key="d" :label="d ? `${d} 天` : '不限期'" :value="d" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="pinRow = null">取消</el-button>
-        <el-button type="primary" :loading="pinning" @click="savePin">置顶</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="previewOpen" title="查看配图" width="min(90vw, 900px)" align-center>
-      <img v-if="preview" :src="preview" class="bigpic" alt="配图" />
-    </el-dialog>
 
     <!-- 列表 -->
     <div class="listhead">
@@ -577,9 +773,74 @@ const rejectedRows = computed(() => manageRows.value.filter(r => r.status === 'r
       </div>
     </template>
   </div>
+
+  <!-- 点缩略图看大图 -->
+  <el-dialog
+    :model-value="!!pinRow"
+    title="置顶这条反馈"
+    width="420px"
+    align-center
+    @close="pinRow = null"
+  >
+    <p class="pintip">
+      置顶后显示在教师端每个页面顶上的黄条里。最多同时置顶 5 条（现在 {{ pinnedCount }} 条）。
+    </p>
+    <el-form label-width="72px">
+      <el-form-item label="置顶多久">
+        <el-select v-model="pinDays" style="width: 180px">
+          <el-option v-for="d in PIN_DAYS" :key="d" :label="d ? `${d} 天` : '不限期'" :value="d" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="pinRow = null">取消</el-button>
+      <el-button type="primary" :loading="pinning" @click="savePin">置顶</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="previewOpen" title="查看配图" width="900px" align-center>
+    <img v-if="preview" :src="preview" class="bigpic" alt="配图" />
+  </el-dialog>
+
 </template>
 
 <style scoped>
+.fb2 { display: flex; align-items: flex-start; }
+.fb2-main { flex: 1; min-width: 0; }
+.fb2-form { flex: none; width: 380px; margin: 0 0 0 24px; position: sticky; top: 80px; }
+@media (max-width: 1200px) { .fb2-form { width: 320px; } }
+.fb2-bar { display: flex; align-items: center; margin-bottom: 14px; white-space: nowrap; }
+.fb2-bar > * + * { margin-left: 10px; }
+.fb2-bar .cnt { font-size: 14px; color: var(--el-text-color-secondary); }
+.fb2-list { padding: 0; margin: 0; }
+.fb2-it { display: flex; align-items: flex-start; padding: 20px 24px; }
+.fb2-it + .fb2-it { border-top: 1px solid var(--el-border-color-lighter); }
+.fb2-it.pin { background: #fffbf0; }
+.fb2-it.off { opacity: 0.75; }
+.fb2-it .pk { margin: 6px 12px 0 0; height: auto; }
+.fb2-it .v2-av { width: 40px; height: 40px; font-size: 17px; margin-right: 14px; }
+.fb2-it .bd { flex: 1; min-width: 0; }
+.fb2-it .mt { display: flex; align-items: center; white-space: nowrap; }
+.fb2-it .mt > * + * { margin-left: 10px; }
+.fb2-it .who { font-size: 17px; }
+.fb2-it .mt time { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--el-text-color-secondary); }
+.fb2-it .grow { flex: 1; }
+.fb2-it .v2-ops a.warn { color: #d48806; }
+.fb2-it .contact, .fb2-it .note { font-size: 13px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; }
+.fb2-it .ct { margin: 8px 0 10px; font-size: 16px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.fb2-it .bar > * + * { margin-left: 14px; }
+.fb2-form .lb { display: block; margin: 14px 0 6px; font-size: 14px; color: var(--el-text-color-secondary); }
+.fb2-form .lb:first-child { margin-top: 0; }
+.fb2-seg { display: inline-flex; padding: 3px; border-radius: 8px; background: #f1f3f7; }
+.fb2-seg a { padding: 0 16px; height: 32px; line-height: 32px; border-radius: 6px; cursor: pointer; color: var(--el-text-color-regular); }
+.fb2-seg a + a { margin-left: 2px; }
+.fb2-seg a.on { background: #fff; font-weight: 600; color: var(--el-text-color-primary); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.fb2-tools { display: flex; flex-wrap: wrap; margin-top: 12px; }
+.fb2-tools > * { margin: 0 6px 6px 0; }
+.fb2-tools .el-button { padding: 0 10px; }
+.tip2 { margin: 8px 0 16px; font-size: 13px; line-height: 1.6; color: var(--el-text-color-secondary); }
+.fb2-form .send { width: 100%; height: 44px; font-size: 17px; }
+
 .page {
   max-width: 820px;
   margin: 0 auto;

@@ -5,6 +5,11 @@ import { api } from '../api'
 import { currentUser, setUser } from '../auth'
 import CloudAdmin from '../components/CloudAdmin.vue'
 import { fmtBytes, usedPct } from '../cloud'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import V2Chips from '../v2/V2Chips.vue'
 
 const users = ref([])
 const classes = ref([])
@@ -204,6 +209,36 @@ function takenBy(c) {
   return c.owner_name || '其他老师'
 }
 
+// ---------- v2（2.35.0）：筛选与行内菜单 ----------
+const v2kw = ref('')
+const v2role = ref('')
+const v2st = ref('all')
+const v2chips = computed(() => [
+  { key: 'all', label: '全部', count: users.value.length },
+  { key: 'on', label: '正常', count: users.value.filter(u => u.is_active).length },
+  { key: 'off', label: '已停用', count: users.value.filter(u => !u.is_active).length }
+])
+const v2rows = computed(() => {
+  const k = v2kw.value.trim().toLowerCase()
+  return users.value.filter(
+    u =>
+      (!k || (u.username || '').toLowerCase().includes(k) || (u.name || '').toLowerCase().includes(k)) &&
+      (!v2role.value || u.role === v2role.value) &&
+      (v2st.value === 'all' || (v2st.value === 'on') === !!u.is_active)
+  )
+})
+const avc = u => 'c' + ((String(u.name || u.username || '?').charCodeAt(0) || 0) % 6)
+function rowCmd(cmd, row) {
+  if (cmd === 'admin') return setRole(row, 'admin')
+  if (cmd === 'teacher') return setRole(row, 'teacher')
+  if (cmd === 'active') return toggleActive(row)
+  if (cmd === 'quota') return openQuota(row)
+  if (cmd === 'delete') {
+    picked.value = [row]
+    return bulk('delete')
+  }
+}
+
 // ---------- 多选与批量操作 ----------
 const picked = ref([])
 
@@ -257,6 +292,131 @@ async function bulk(action) {
 </script>
 
 <template>
+  <!-- ============ v2（2.35.0）============ -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-button @click="pwdDialog = true"><V2Icon name="edit" :size="15" />修改我的密码</el-button>
+      <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="15" />新增账号</el-button>
+    </V2Act>
+    <V2Tip>
+      系统没有邮箱，老师忘记密码只能由管理员重置；重置后的新密码只显示一次，请当场发给本人。带的班决定老师能给谁发考试，删除权控制能否删除全校共用的题库、练习文本和更新日志，默认关闭。
+    </V2Tip>
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-input v-model="v2kw" placeholder="搜用户名或姓名" clearable style="width: 220px">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <el-select v-model="v2role" placeholder="全部角色" clearable style="width: 130px">
+          <el-option label="管理员" value="admin" />
+          <el-option label="教师" value="teacher" />
+        </el-select>
+        <V2Chips v-model="v2st" :items="v2chips" />
+        <span class="grow" />
+        <span class="cnt">共<b>{{ v2rows.length }}</b>个账号</span>
+      </div>
+      <div v-if="picked.length" class="v2-batch">
+        <b>已选 {{ picked.length }} 个</b>
+        <span class="u2-names" :title="pickedNames">{{ pickedNames }}</span>
+        <span class="grow" />
+        <el-button size="small" @click="bulk('enable')">批量启用</el-button>
+        <el-button size="small" @click="bulk('disable')">批量停用</el-button>
+        <el-button size="small" type="danger" @click="bulk('delete')">批量删除</el-button>
+        <a @click="picked = []">取消</a>
+      </div>
+      <el-table :data="v2rows" v-loading="loading" row-key="id" @selection-change="picked = $event">
+        <el-table-column type="selection" width="46" :selectable="selectable" />
+        <el-table-column label="姓名" min-width="170">
+          <template #default="{ row }">
+            <div class="v2-who-cell">
+              <span class="v2-av" :class="avc(row)">{{ (row.name || row.username || '?').slice(0, 1) }}</span>
+              <div class="u2-nm">
+                <b>{{ row.name || row.username }}</b>
+                <small>{{ row.username }}</small>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="带的班" min-width="170">
+          <template #default="{ row }">
+            <div class="u2-clsw">
+              <span v-if="row.class_names?.length" class="u2-cls" :title="row.class_names.join('、')">{{ row.class_names.join('、') }}</span>
+              <a class="v2-link u2-edit" @click="openClasses(row)">{{ row.class_names?.length ? '改' : '分配' }}</a>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="删除权" width="96">
+          <template #default="{ row }">
+            <span v-if="row.role === 'admin'" class="v2-st red">全部</span>
+            <el-switch v-else :model-value="row.can_delete" @change="toggleDelete(row)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="联系方式" width="130" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.contact">{{ row.contact }}</span>
+            <span v-else class="blank">未填</span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="cloud?.enabled" label="个人云盘" width="160">
+          <template #default="{ row }">
+            <template v-if="cloudAcc(row)?.allocated">
+              <el-progress
+                :percentage="usedPct(cloudAcc(row).used_bytes, cloudAcc(row).quota_bytes)"
+                :stroke-width="6"
+                :show-text="false"
+                :status="cloudAcc(row).over_quota ? 'exception' : ''"
+              />
+              <div class="cloudnum">{{ fmtBytes(cloudAcc(row).used_bytes) }} / {{ fmtBytes(cloudAcc(row).quota_bytes) }}</div>
+            </template>
+            <a v-else class="v2-link" @click="openQuota(row)">分配空间</a>
+          </template>
+        </el-table-column>
+        <el-table-column label="角色" width="96">
+          <template #default="{ row }">
+            <span class="v2-st" :class="row.role === 'admin' ? 'red' : 'blue'">{{ row.role === 'admin' ? '管理员' : '教师' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="96">
+          <template #default="{ row }">
+            <span class="v2-dot" :class="{ off: !row.is_active }">{{ row.is_active ? '正常' : '已停用' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="120">
+          <template #default="{ row }">
+            <span :title="String(row.created_at).replace('T', ' ').slice(0, 19)">{{ String(row.created_at).slice(0, 10) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops">
+              <a @click="openReset(row)">重置密码</a>
+              <a @click="rename(row)">改姓名</a>
+              <el-dropdown trigger="click" @command="c => rowCmd(c, row)">
+                <a class="more"><V2Icon name="more" :size="18" /></a>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="row.role !== 'admin'" command="admin">设为管理员</el-dropdown-item>
+                    <el-dropdown-item v-else-if="row.id !== currentUser?.id" command="teacher">降为教师</el-dropdown-item>
+                    <el-dropdown-item v-if="cloud?.enabled" command="quota">
+                      {{ cloudAcc(row)?.allocated ? '调整云盘空间' : '分配云盘空间' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item v-if="row.id !== currentUser?.id" command="active">
+                      {{ row.is_active ? '停用' : '启用' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item v-if="row.id !== currentUser?.id" command="delete" divided class="danger-item">
+                      删除
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+    <CloudAdmin :data="cloud" class="u2-cloud" @changed="loadCloud" />
+  </template>
+
+  <template v-else>
   <CloudAdmin :data="cloud" @changed="loadCloud" />
 
   <el-card shadow="never">
@@ -385,6 +545,7 @@ async function bulk(action) {
       </el-table-column>
     </el-table>
   </el-card>
+  </template>
 
   <!-- 个人云盘：分配空间 -->
   <el-dialog v-model="quotaDlg" title="分配个人云盘空间" width="440px">
@@ -492,6 +653,15 @@ async function bulk(action) {
 </template>
 
 <style scoped>
+.u2-nm { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.u2-nm b { font-size: 16px; }
+.u2-nm small { font-size: 13px; color: var(--el-text-color-secondary); }
+.u2-clsw { display: flex; align-items: center; min-width: 0; }
+.u2-cls { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u2-edit { flex: none; margin-left: 8px; }
+.u2-names { max-width: 360px; overflow: hidden; text-overflow: ellipsis; color: #aab4c8; }
+.u2-cloud { margin-top: 16px; }
+
 .cloudnum {
   font-size: 12px;
   margin-top: 2px;

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { currentUser } from './auth'
+import { isV2 } from './uiLayout'
 
 /**
  * 两套平台共用一个单页应用，靠路径前缀分开：
@@ -14,7 +15,7 @@ import { currentUser } from './auth'
 // 学生平台：侧边栏 + 主内容
 const studentRoutes = {
   path: '/',
-  component: () => import('./layouts/StudentLayout.vue'),
+  component: () => import('./layouts/StudentShell.vue'),
   children: [
     { path: '', redirect: '/home' },
     { path: 'home', component: () => import('./views/student/Home.vue'), meta: { title: '首页' } },
@@ -31,9 +32,14 @@ const studentRoutes = {
 // 教师后台：原来那套顶栏界面，整体挪到 /js 下
 const teacherRoutes = {
   path: '/js',
-  component: () => import('./layouts/TeacherLayout.vue'),
+  component: () => import('./layouts/TeacherShell.vue'),
   children: [
-    { path: '', redirect: '/js/paper' },
+    // v2 进来先到工作台；经典版仍是组卷
+    { path: '', redirect: () => (isV2.value ? '/js/home' : '/js/paper') },
+    { path: 'home', component: () => import('./views/Dashboard.vue'), meta: { title: '工作台' } },
+    // v2：外壳里的成绩分析（选考试看分析）、系统设置（原「我的账号」里的系统项集中到一页）
+    { path: 'scores', component: () => import('./views/Scores.vue'), meta: { title: '成绩分析' } },
+    { path: 'settings', component: () => import('./views/Settings.vue'), meta: { title: '系统设置' } },
     { path: 'paper', component: () => import('./views/Paper.vue'), meta: { title: '组卷' } },
     // 题库 = 题库管理 + 批量导入 + 仿真操作题 + 练习文本；考试 = 考试 + 打字学情；
     // 学生 = 学生账号 + 班级。

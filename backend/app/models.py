@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    true,
     func,
 )
 from sqlalchemy.dialects.mysql import LONGTEXT
@@ -94,6 +95,8 @@ class User(Base):
     # 要删得先找管理员开权限。管理员天然有这个权限，不看这个字段。
     can_delete: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+    # 2.35.0：最近一次登录成功的时间（v2 界面「我的账号」登录记录、账号列表用）
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     classes: Mapped[list["SchoolClass"]] = relationship(
         back_populates="owner", lazy="selectin"
@@ -327,6 +330,30 @@ class Student(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+    # 2.35.0：最近一次登录成功的时间（网页、学生端都算）；从没登录过是空
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # 2.35.0：还在用初始密码（123456 或老账号的学号密码）。空 = 还没核对过：
+    # 升级前的老账号由后台线程慢慢核对（bcrypt 一次要几百毫秒，不能在列表接口里现算），
+    # 登录、改密、重置时顺手更新
+    pwd_initial: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
+class LoginLog(Base):
+    """登录记录（2.35.0）：教师和学生每次登录（成功或密码错）记一条，留最近的。
+
+    只给「我的账号 · 登录记录」和学生「最近登录」用，不参与鉴权。
+    """
+
+    __tablename__ = "login_logs"
+    __table_args__ = (Index("ix_login_logs_who", "kind", "user_id", "at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(8))          # teacher / student
+    user_id: Mapped[int] = mapped_column(Integer)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    agent: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    ok: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
 
 class DictItem(Base):
@@ -466,6 +493,9 @@ class Exam(Base):
     # 交卷频率：rate_window 分钟内一个人最多交 rate_max 次（0 = 不限）
     rate_window: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     rate_max: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # 2.35.0：开考 / 截止时间，空 = 不限。开关（is_open）仍是总闸：关着时到了时间也打不开
+    open_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    close_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
 

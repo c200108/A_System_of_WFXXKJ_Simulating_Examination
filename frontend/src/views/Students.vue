@@ -13,6 +13,14 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, download } from '../api'
 import { currentUser } from '../auth'
+import { useRoute } from 'vue-router'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Chips from '../v2/V2Chips.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Kpi from '../v2/V2Kpi.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import { setBadge } from '../v2/store'
 
 // 管理员看全校；老师只看得到、只管得着自己名下班级（「班级」页面里分到自己的班）的学生。
 // 真正拦人的在后端（routers/students.py 的 _scope），这里只是把下拉和说明对上
@@ -22,6 +30,7 @@ const rows = ref([])
 const classes = ref([])
 const loading = ref(false)
 const picked = ref([])
+const stuTable = ref(null)
 
 const query = reactive({ class_id: null, keyword: '' })
 
@@ -54,13 +63,78 @@ async function load() {
     if (query.class_id) params.class_id = query.class_id
     if (query.keyword.trim()) params.keyword = query.keyword.trim()
     rows.value = await api.students(params)
+    setBadge('students', rows.value.length)
+    if (isV2.value) api.v2StudentStats().then(r => (sstats.value = r)).catch(() => {})
     classes.value = await api.classes(isAdmin.value ? {} : { mine: true })
     page.value = 1   // 换了筛选条件就回第一页，否则会停在一个空页上
   } finally {
     loading.value = false
   }
 }
-onMounted(load)
+onMounted(() => {
+  // 班级卡片「学生名单」带过来的
+  if (route.query.class) query.class_id = Number(route.query.class) || null
+  load()
+})
+
+// ---------------------------------------------------------------- v2（2.35.0）
+const route = useRoute()
+const sstats = ref(null)
+const chip = ref(route.query.filter === 'initial' ? 'initial' : 'all')
+const v2chips = computed(() => [
+  { key: 'all', label: '全部' },
+  { key: 'disabled', label: '已停用' },
+  { key: 'initial', label: '初始密码', count: rows.value.filter(r => r.pwd_initial).length },
+  { key: 'role', label: '班干部' },
+  { key: 'struggling', label: '学困生' }
+])
+const v2rows = computed(() => {
+  const f = {
+    all: () => true,
+    disabled: r => !r.is_active,
+    initial: r => r.pwd_initial,
+    role: r => !!r.class_role,
+    struggling: r => r.struggling
+  }[chip.value]
+  return rows.value.filter(f)
+})
+const v2paged = computed(() => v2rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+const loginHelp = ref(false)
+const moveDlg = ref(false)
+const moveTo = ref(null)
+function avatarClass(name) {
+  let h = 0
+  for (const ch of String(name || '')) h = (h + ch.charCodeAt(0)) % 6
+  return 'c' + h
+}
+function lastLogin(t) {
+  if (!t) return ''
+  const x = new Date(t)
+  const now = new Date()
+  const hm = `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+  return x.toDateString() === now.toDateString() ? `今天 ${hm}` : fmt(t).slice(5)
+}
+/** 批量提醒改密：筛出还在用初始密码的学生；他们登录后首页顶上会一直提示改密码 */
+function remindInitial() {
+  chip.value = 'initial'
+  page.value = 1
+  ElMessage.info('已筛出仍用初始密码的学生；他们登录后首页顶上会一直提示改密码。也可以勾选后批量重置。')
+}
+async function rowCmd(cmd, row) {
+  if (cmd === 'edit') return openEdit(row)
+  picked.value = [row]
+  await bulk(cmd)
+}
+async function moveClass() {
+  if (!moveTo.value) return ElMessage.warning('先选要调到哪个班')
+  const ids = picked.value.map(s => s.id)
+  const res = await api.studentBulk(ids, 'move_class', { class_id: moveTo.value })
+  moveDlg.value = false
+  picked.value = []
+  stuTable.value?.clearSelection()
+  await load()
+  ElMessage.success(`已把 ${res.affected} 名学生调到「${className(moveTo.value)}」`)
+}
 
 const pickedNames = computed(() => picked.value.map(s => s.name).join('、'))
 
@@ -247,6 +321,7 @@ async function bulk(action) {
 
   const res = await api.studentBulk(ids, action)
   picked.value = []
+  stuTable.value?.clearSelection()
   await load()
   const verb = {
     delete: '删除',
@@ -269,6 +344,169 @@ const fmt = t => String(t || '').replace('T', ' ').slice(0, 16)
 </script>
 
 <template>
+  <!-- ================= v2 ================= -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-button @click="downloadTemplate"><V2Icon name="down" :size="16" />下载模板</el-button>
+      <el-dropdown @command="c => (c === 'paste' ? (batchDlg = true) : (importDlg = true))">
+        <el-button><V2Icon name="up" :size="16" />导入名单</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="file">导入 Excel / CSV</el-dropdown-item>
+            <el-dropdown-item command="paste">粘贴名单</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="16" />添加学生</el-button>
+    </V2Act>
+    <V2Tip link="查看登录说明" @link="loginHelp = true">
+      学生用「班级 + 姓名」登录，初始密码 123456；同班重名的改用学号登录。系统没有邮箱，忘记密码只能由老师重置。
+    </V2Tip>
+    <V2Tip v-if="!isAdmin && !classes.length" tone="warn">你名下还没有班级，请管理员在「班级」页面把班分给你。</V2Tip>
+    <div class="v2-kpis">
+      <V2Kpi label="学生总数" :value="sstats?.total" unit="人" :sub="`${sstats?.classes ?? 0} 个班`" />
+      <V2Kpi label="今日登录" :value="sstats?.today_login" unit="人" :sub="`近 7 天 ${sstats?.week_login ?? 0} 人登录过`" />
+      <V2Kpi label="仍用初始密码" :value="sstats?.initial" unit="人" :sub="sstats?.initial ? '批量提醒改密' : '都改过密码了'"
+        :tone="sstats?.initial ? 'link' : ''" @sub-click="remindInitial" />
+      <V2Kpi label="已停用" :value="sstats?.disabled" unit="人" sub="停用后登不上，数据都在" />
+    </div>
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-select v-model="query.class_id" placeholder="全部班级" clearable style="width: 140px" @change="load">
+          <el-option v-for="c in classes" :key="c.id" :label="c.display" :value="c.id" />
+        </el-select>
+        <el-input v-model="query.keyword" placeholder="搜姓名或学号" clearable style="width: 170px" @keyup.enter="load" @clear="load">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <V2Chips v-model="chip" :items="v2chips" @update:model-value="page = 1" />
+        <span class="grow" />
+        <span class="cnt">共<b>{{ v2rows.length }}</b>人</span>
+        <el-button text title="刷新" @click="load"><V2Icon name="refresh" :size="17" /></el-button>
+        <el-button @click="exportList"><V2Icon name="down" :size="16" />导出</el-button>
+      </div>
+      <div v-if="picked.length" class="v2-batch">
+        <b>已选 {{ picked.length }} 人</b>
+        <el-button size="small" @click="bulk('reset_password')">重置密码</el-button>
+        <el-button size="small" @click="moveTo = null; moveDlg = true">调班</el-button>
+        <el-dropdown size="small" @command="bulk">
+          <el-button size="small">性别 / 学困生 ▾</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="set_male">设为男生</el-dropdown-item>
+              <el-dropdown-item command="set_female">设为女生</el-dropdown-item>
+              <el-dropdown-item command="mark_struggling" divided>设为学困生</el-dropdown-item>
+              <el-dropdown-item command="unmark_struggling">取消学困生</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button size="small" style="margin-left: 8px" @click="bulk('enable')">启用</el-button>
+        <el-button size="small" @click="bulk('disable')">停用</el-button>
+        <el-button size="small" type="danger" @click="bulk('delete')">删除</el-button>
+        <span class="grow" />
+        <a @click="stuTable?.clearSelection()">取消选择</a>
+      </div>
+      <el-table
+        ref="stuTable"
+        v-loading="loading"
+        :data="v2paged"
+        row-key="id"
+        :empty-text="rows.length ? '这个筛选下没有学生' : '还没有学生账号，先导入一批名单'"
+        @selection-change="picked = $event"
+      >
+        <el-table-column type="selection" width="46" reserve-selection />
+        <el-table-column label="姓名" min-width="180">
+          <template #default="{ row }">
+            <span class="v2-who-cell" :title="`创建于 ${fmt(row.created_at)}`">
+              <span class="v2-av" :class="avatarClass(row.name)">{{ (row.name || '?').slice(0, 1) }}</span>
+              <b>{{ row.name }}</b>
+              <span v-if="row.struggling" class="v2-st red" style="margin-left: 8px">学困生</span>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="student_no" label="学号" width="120" />
+        <el-table-column label="班级" width="120">
+          <template #default="{ row }">
+            <span v-if="row.student_class">{{ row.student_class }}</span>
+            <span v-else class="blank">未分班</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="班干部" width="90">
+          <template #default="{ row }">
+            <span v-if="row.class_role" class="v2-st" :class="row.class_role === '班长' ? 'orange' : 'green'">{{ row.class_role }}</span>
+            <span v-else class="blank">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="性别" width="70">
+          <template #default="{ row }">{{ row.gender || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="170">
+          <template #default="{ row }">
+            <span class="v2-dot" :class="{ off: !row.is_active }">{{ row.is_active ? '正常' : '已停用' }}</span>
+            <span v-if="row.pwd_initial" class="v2-st orange" style="margin-left: 8px">初始密码</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="最近登录" width="130">
+          <template #default="{ row }">
+            <span v-if="row.last_login_at">{{ lastLogin(row.last_login_at) }}</span>
+            <span v-else class="blank">从未登录</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops">
+              <a @click="openEdit(row)">编辑</a>
+              <a @click="$router.push(`/js/students/${row.id}/insight`)">学情</a>
+              <el-dropdown trigger="click" @command="c => rowCmd(c, row)">
+                <a class="more"><V2Icon name="more" :size="18" /></a>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="reset_password">重置密码</el-dropdown-item>
+                    <el-dropdown-item v-if="row.is_active" command="disable">停用</el-dropdown-item>
+                    <el-dropdown-item v-else command="enable">启用</el-dropdown-item>
+                    <el-dropdown-item command="delete" divided class="danger-item">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="v2-pager">
+        <span>共 {{ v2rows.length }} 人 · 每页 {{ pageSize }} 条</span>
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          background
+          layout="sizes, prev, pager, next"
+          :total="v2rows.length"
+          :page-sizes="[20, 50, 100, 200, 500]"
+        />
+      </div>
+    </div>
+
+    <el-dialog v-model="moveDlg" title="调班" width="420px" append-to-body>
+      <p class="mv">把选中的 <b>{{ picked.length }}</b> 名学生调到：</p>
+      <el-select v-model="moveTo" placeholder="选择班级" filterable style="width: 100%">
+        <el-option v-for="c in classes" :key="c.id" :label="c.display" :value="c.id" />
+      </el-select>
+      <p class="mv sub">调班后班干部身份清空；考试成绩、打字记录都跟着学生走。</p>
+      <template #footer>
+        <el-button @click="moveDlg = false">取消</el-button>
+        <el-button type="primary" @click="moveClass">调班</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="loginHelp" title="学生怎么登录" width="580px" append-to-body>
+      <ul class="lh">
+        <li>学生平台和姓名登录版学生端：先选<b>班级</b>，再填<b>中文姓名</b>，初始密码 <b>123456</b>。</li>
+        <li>同一个班里重名的同学改用<b>学号</b>登录，初始密码同样是 123456。</li>
+        <li>系统里没有邮箱，学生忘了密码只能由老师在这里重置。</li>
+        <li>班级要先在「班级」页面建好，加学生时从下拉里选。</li>
+        <li v-if="!isAdmin">这里只列<b>你带的班</b>的学生，加学生、导入名单也只能进这几个班；别的班的学生你看不到，也改不了。</li>
+      </ul>
+    </el-dialog>
+  </template>
+
+  <template v-else>
   <el-card shadow="never" class="page-card">
     <template #header>
       <div class="head">
@@ -412,6 +650,7 @@ const fmt = t => String(t || '').replace('T', ' ').slice(0, 16)
       :page-sizes="[50, 100, 200, 500]"
     />
   </el-card>
+  </template>
 
   <!-- 单个增改 -->
   <el-dialog v-model="dialog" :title="editing ? '编辑学生' : '添加学生'" width="440px">
@@ -529,6 +768,18 @@ const fmt = t => String(t || '').replace('T', ' ').slice(0, 16)
 </template>
 
 <style scoped>
+.mv {
+  margin: 0 0 10px;
+}
+.mv.sub {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+.lh {
+  padding-left: 20px;
+  line-height: 1.9;
+}
 .head {
   display: flex;
   justify-content: space-between;

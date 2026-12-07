@@ -3,7 +3,8 @@
 
 def test_默认主题和字号(client):
     ui = client.get("/api/config").json()["ui"]
-    assert set(ui) == {"theme", "font", "font_zh", "font_en"}
+    assert set(ui) == {"theme", "font", "font_zh", "font_en", "layout"}
+    assert ui["layout"] == "v1"  # 默认经典版
     assert ui["font_zh"] == "system" and ui["font_en"] == "times"  # 英文默认新罗马
 
 
@@ -13,7 +14,7 @@ def test_只有系统管理员能改_改了大家都生效(client, auth, teacher
     res = client.put("/api/config/ui", json={"theme": "primer", "font": "larger"}, headers=auth)
     assert res.status_code == 200, res.text
     assert client.get("/api/config").json()["ui"] == {
-        "theme": "primer", "font": "larger", "font_zh": "system", "font_en": "times"}
+        "theme": "primer", "font": "larger", "font_zh": "system", "font_en": "times", "layout": "v1"}
     assert client.put("/api/config/ui", json={"theme": "不存在", "font": "large"}, headers=auth).status_code == 422
     client.put("/api/config/ui", json={"theme": "default", "font": "large"}, headers=auth)
 
@@ -54,3 +55,15 @@ def test_字体列表和前端一致_文件都在():
         assert (d / "OFL.txt").exists(), fid
         for f in re.findall(r"url\(\./([^)]+)\)", css):
             assert (d / f).exists(), (fid, f)
+
+
+def test_界面版本切换_老APP不传时不动(client, auth, teacher_auth):
+    base = {"theme": "default", "font": "large"}
+    assert client.put("/api/config/ui", json={**base, "layout": "v2"}, headers=teacher_auth).status_code == 403
+    assert client.put("/api/config/ui", json={**base, "layout": "v2"}, headers=auth).status_code == 200
+    assert client.get("/api/config").json()["ui"]["layout"] == "v2"
+    # 老版本只传主题、字号：界面版本保持不变
+    assert client.put("/api/config/ui", json=base, headers=auth).status_code == 200
+    assert client.get("/api/config").json()["ui"]["layout"] == "v2"
+    assert client.put("/api/config/ui", json={**base, "layout": "v3"}, headers=auth).status_code == 422
+    client.put("/api/config/ui", json={**base, "layout": "v1"}, headers=auth)

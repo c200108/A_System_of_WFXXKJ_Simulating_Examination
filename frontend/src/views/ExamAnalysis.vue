@@ -13,12 +13,25 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../api'
+import { api, download } from '../api'
 import EChart from '../components/EChart.vue'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Kpi from '../v2/V2Kpi.vue'
+
+/**
+ * 2.35.0：v2 的「成绩分析」页（/js/scores）把本页嵌在外壳里用：
+ * embedded 时考试由外面传进来，顶部换成外壳页头按钮，指标换成 v2 指标卡；
+ * 单独打开的 /js/analysis/:id 不变。
+ */
+const props = defineProps({
+  id: { type: [String, Number], default: null },
+  embedded: { type: Boolean, default: false }
+})
 
 const route = useRoute()
 const router = useRouter()
-const examId = computed(() => route.params.id)
+const examId = computed(() => props.id || route.params.id)
 
 const data = ref(null)
 const loading = ref(false)
@@ -71,7 +84,7 @@ async function load(quiet = false) {
     const got = await api.examAnalysis(examId.value, params)
     if (mine !== seq) return
     data.value = got
-    document.title = `成绩分析 · ${data.value.exam.title}`
+    if (!props.embedded) document.title = `成绩分析 · ${data.value.exam.title}`
   } catch (e) {
     if (mine !== seq) return
     failed.value = e && e.code === 'ECONNABORTED'
@@ -86,7 +99,7 @@ async function load(quiet = false) {
 }
 
 function syncQuery() {
-  const query = {}
+  const query = props.embedded && route.query.exam ? { exam: route.query.exam } : {}
   if (mode.value === 'classes' && pickClasses.value.length) query.classes = pickClasses.value.join(',')
   if (mode.value === 'students' && pickStudents.value.length) query.students = pickStudents.value.join(',')
   router.replace({ query })
@@ -116,6 +129,12 @@ onMounted(() => {
   }
   timer = setInterval(tick, 30000)     // 页面切到后台时不刷（tick 里看 document.hidden）
   document.addEventListener('visibilitychange', tick)
+})
+// 嵌在 v2 页里换考试：视角回到全体，重新取数
+watch(examId, () => {
+  data.value = null
+  if (mode.value !== 'all') mode.value = 'all'
+  else load()
 })
 onBeforeUnmount(() => {
   clearInterval(timer)
@@ -371,11 +390,23 @@ function toggle(name) {
 function printPage() {
   window.print()
 }
+async function exportScores() {
+  if (!data.value) return
+  await download(api.exportScores(examId.value), `${data.value.exam.title}_成绩.xlsx`)
+}
+const MODES = [['all', '全体参考学生'], ['classes', '按班级'], ['students', '学生对比']]
 </script>
 
 <template>
-  <div class="page">
-    <header class="top">
+  <div class="page" :class="{ emb: embedded }">
+    <V2Act v-if="embedded">
+      <slot name="picker" />
+      <span class="upd2"><i :class="{ on: auto }" />{{ auto ? '自动刷新' : '已暂停刷新' }}<template v-if="updated"> · {{ updated }} 更新</template></span>
+      <el-button :loading="loading" @click="load()"><V2Icon name="refresh" :size="16" />刷新</el-button>
+      <el-button @click="printPage"><V2Icon name="print" :size="16" />打印</el-button>
+      <el-button type="primary" :disabled="!data" @click="exportScores"><V2Icon name="down" :size="16" />导出成绩</el-button>
+    </V2Act>
+    <header v-if="!embedded" class="top">
       <div class="title">
         <h1>成绩分析</h1>
         <span v-if="data" class="exam">{{ data.exam.title }}</span>
@@ -388,8 +419,19 @@ function printPage() {
       </div>
     </header>
 
+    <div v-if="embedded" class="v2-tabs no-print" role="tablist">
+      <button
+        v-for="m in MODES"
+        :key="m[0]"
+        type="button"
+        role="tab"
+        class="v2-tab"
+        :class="{ on: mode === m[0] }"
+        @click="mode = m[0]"
+      >{{ m[1] }}</button>
+    </div>
     <section class="filters no-print">
-      <el-radio-group v-model="mode" size="small">
+      <el-radio-group v-if="!embedded" v-model="mode" size="small">
         <el-radio-button value="all">全体参考学生</el-radio-button>
         <el-radio-button value="classes">按班级</el-radio-button>
         <el-radio-button value="students">学生对比</el-radio-button>
@@ -425,7 +467,8 @@ function printPage() {
           :value="o.sub_id"
         />
       </el-select>
-      <span class="scope">现在看的是：<b>{{ scopeText }}</b></span>
+      <span class="scope">现在看的是：<b>{{ scopeText }}</b><template v-if="embedded && data && s.count"> · 满分 {{ s.full }} 分</template></span>
+      <el-switch v-if="embedded" v-model="auto" size="small" active-text="自动刷新" class="sw" />
     </section>
 
     <el-alert v-if="failed" type="error" :closable="false" :title="failed" class="gap" />
@@ -434,6 +477,22 @@ function printPage() {
       <el-empty v-if="!s.count" description="这个范围里还没有人交卷" />
 
       <template v-else>
+        <!-- v2 指标卡：两行各四张 -->
+        <template v-if="embedded">
+          <div class="v2-kpis">
+            <V2Kpi label="参考人数" :value="s.count" unit="人" :sub="`满分 ${s.full_marks} 人`" />
+            <V2Kpi label="平均分" :value="s.avg" :unit="`/ ${s.full}`" :sub="`得分率 ${s.avg_rate}%`" />
+            <V2Kpi label="中位数" :value="s.median" unit="分" :sub="`最高 ${s.max} · 最低 ${s.min}`" />
+            <V2Kpi label="标准差" :value="s.std" sub="数值越大，学生之间差距越大" />
+          </div>
+          <div class="v2-kpis">
+            <V2Kpi label="及格率" :value="s.pass_rate" unit="%" :sub="`及格线 ${data.pass_line}%`" />
+            <V2Kpi label="优秀率" :value="s.excellent_rate" unit="%" sub="≥ 85%" />
+            <V2Kpi label="低分率" :value="s.low_rate" unit="%" sub="< 40%" />
+            <V2Kpi label="待老师复核" :value="s.pending" unit="份" :sub="s.pending ? '操作题待评阅' : '操作题全部判完'" :tone="s.pending ? 'down' : ''" />
+          </div>
+        </template>
+
         <!-- 结论 -->
         <section class="card conclusions">
           <h2>自动结论</h2>
@@ -443,7 +502,7 @@ function printPage() {
         </section>
 
         <!-- 指标 -->
-        <section class="kpis">
+        <section v-if="!embedded" class="kpis">
           <div class="kpi"><span>参考人数</span><b>{{ s.count }}</b></div>
           <div class="kpi"><span>平均分</span><b>{{ s.avg }}</b><em>/ {{ s.full }}　得分率 {{ s.avg_rate }}%</em></div>
           <div class="kpi"><span>中位数</span><b>{{ s.median }}</b></div>
@@ -646,6 +705,55 @@ function printPage() {
 </template>
 
 <style scoped>
+.page.emb {
+  max-width: none;
+  padding: 0;
+}
+.emb .filters {
+  margin: 0 0 14px;
+}
+.emb .filters:empty {
+  display: none;
+}
+.emb .scope {
+  font-size: 14px;
+}
+.emb .sw {
+  margin-left: auto;
+}
+.emb .card {
+  border-radius: 12px;
+  border-color: var(--el-border-color-light);
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.emb .card h2 {
+  font-size: 17px;
+}
+.emb .grid2 {
+  grid-gap: 16px;
+}
+.emb .conclusions ol {
+  font-size: 15px;
+}
+.upd2 {
+  margin-right: 4px;
+  font-size: 13.5px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.upd2 i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--el-text-color-placeholder);
+  vertical-align: 1px;
+}
+.upd2 i.on {
+  background: #3fa34d;
+}
 .page {
   max-width: 1280px;
   margin: 0 auto;

@@ -1,7 +1,8 @@
 <script setup>
 /**
  * 学生登录：先选班级，再填中文姓名 + 密码，初始密码 123456。账号由老师创建，
- * 这里不提供注册。同一个班里重名的同学改填学号。新账号初始密码都是 123456（老账号的学号密码照样认）。
+ * 这里不提供注册。
+ * 2.35.0 起不再放「教师入口」链接：老师只从 /js 进教师后台。同一个班里重名的同学改填学号。新账号初始密码都是 123456（老账号的学号密码照样认）。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -10,8 +11,12 @@ import { api } from '../../api'
 import { setStudent } from '../../auth'
 import { siteConfig, year } from '../../siteConfig'
 import BrandLogo from '../../components/BrandLogo.vue'
+import V2Icon from '../../v2/V2Icon.vue'
+import { isV2, useV2Html } from '../../uiLayout'
+import '../../v2/v2.css'
 
 const router = useRouter()
+useV2Html()
 const title = computed(
   () => siteConfig.site?.student_title || '信息科技学生实践平台'
 )
@@ -53,7 +58,60 @@ async function submit() {
 </script>
 
 <template>
-  <div class="wrap">
+  <!-- v2 界面（2.35.0）：左边品牌介绍，右边登录框。表单和下面经典版一样 -->
+  <div v-if="isV2" class="v2lg">
+    <div class="v2lg-side">
+      <div class="v2lg-org">
+        <BrandLogo :size="40" :radius="0.27" />
+        <span>{{ siteConfig.school || title }}</span>
+      </div>
+      <div class="v2lg-copy">
+        <h2>{{ title }}</h2>
+        <p>在这里参加考试、练习打字，成绩自动记到你名下。</p>
+        <ul>
+          <li><V2Icon name="exam" :size="22" /><span>参加老师发布的考试</span></li>
+          <li><V2Icon name="key" :size="22" /><span>中英文打字练习</span></li>
+          <li><V2Icon name="chart" :size="22" /><span>查看自己的成绩</span></li>
+        </ul>
+      </div>
+      <div class="v2lg-foot">© {{ year }} {{ siteConfig.school || title }}</div>
+    </div>
+    <div class="v2lg-main">
+      <form class="v2lg-box" @submit.prevent="submit">
+        <h1>学生登录</h1>
+        <p class="v2lg-sub">选班级、填姓名登录，做考试和打字练习</p>
+        <label class="v2lg-f">
+          <span>班级</span>
+          <el-select v-model="form.class_id" size="large" filterable placeholder="选择你的班级" style="width: 100%">
+            <el-option v-for="c in classes" :key="c.id" :label="c.display" :value="c.id" />
+          </el-select>
+        </label>
+        <label class="v2lg-f">
+          <span>姓名</span>
+          <el-input ref="noRef" v-model="form.student_no" size="large" placeholder="你的中文姓名" autocomplete="username" />
+        </label>
+        <label class="v2lg-f">
+          <span>密码</span>
+          <el-input
+            v-model="form.password"
+            type="password"
+            size="large"
+            show-password
+            placeholder="初始密码 123456"
+            autocomplete="current-password"
+            @keyup.enter="submit"
+          />
+        </label>
+        <el-button type="primary" size="large" class="v2lg-btn" :loading="loading" @click="submit">登录</el-button>
+        <div class="v2lg-tip">
+          <b>第一次登录？</b>先选班级，再填中文姓名，密码是 123456，登录后到「首页」改掉。
+          班里有同名同学的，姓名改填学号。忘记密码找任课老师重置。
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div v-else class="wrap">
     <div class="card">
       <div class="head">
         <BrandLogo :size="48" :radius="0.29" />
@@ -110,7 +168,6 @@ async function submit() {
 
       <p class="copy">
         © {{ year }} {{ siteConfig.school }}
-        <router-link to="/js/login" class="teacher">教师入口</router-link>
       </p>
     </div>
   </div>
@@ -179,14 +236,6 @@ h1 {
   text-align: center;
   font-size: 12px;
   color: var(--el-text-color-placeholder);
-}
-.teacher {
-  margin-left: 10px;
-  color: var(--el-text-color-placeholder);
-  text-decoration: none;
-}
-.teacher:hover {
-  color: var(--el-color-primary);
 }
 
 @media (prefers-color-scheme: dark) {

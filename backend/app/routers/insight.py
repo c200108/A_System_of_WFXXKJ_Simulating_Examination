@@ -61,7 +61,8 @@ def _exams(db: Session, me: User, stu: Student) -> dict:
                     ExamSubmission.student_no != ""))
     exam_ids = set(db.scalars(select(ExamSubmission.exam_id).where(mine)))
     if not exam_ids:
-        return {"items": [], "count": 0, "avg_rate": None, "class_rank": None, "class_size": None}
+        return {"items": [], "count": 0, "avg_rate": None, "class_rank": None, "class_size": None,
+                "class_avg_rate": None}
     exams = db.scalars(visible_exams(select(Exam).where(Exam.id.in_(exam_ids)), me, db)).all()
     items = []
     for e in exams:
@@ -90,7 +91,7 @@ def _exams(db: Session, me: User, stu: Student) -> dict:
     avg_rate = round(sum(rates) / len(rates), 1) if rates else None
 
     # 班内综合名次：同班同学在这几场里的平均得分率
-    class_rank = class_size = None
+    class_rank = class_size = class_avg_rate = None
     if avg_rate is not None and stu.student_class:
         per: dict[str, list] = defaultdict(list)
         for e in exams:
@@ -101,8 +102,10 @@ def _exams(db: Session, me: User, stu: Student) -> dict:
         mine_avg = avgs.get(f"id:{stu.id}") or avgs.get(f"no:{stu.student_no}") or avg_rate
         class_size = len(avgs)
         class_rank = 1 + sum(1 for v in avgs.values() if v > mine_avg + 1e-9)
+        # 2.35.0：班级平均得分率（同班同学各自平均得分率再平均），v2 学情页「较班级平均」用
+        class_avg_rate = round(sum(avgs.values()) / len(avgs), 1) if avgs else None
     return {"items": items, "count": len(items), "avg_rate": avg_rate,
-            "class_rank": class_rank, "class_size": class_size}
+            "class_rank": class_rank, "class_size": class_size, "class_avg_rate": class_avg_rate}
 
 
 def _typing(db: Session, stu: Student) -> dict:
@@ -212,7 +215,8 @@ def insight(sid: int, me: User = Depends(get_current_user), db: Session = Depend
     return {
         "student": {"id": stu.id, "student_no": stu.student_no, "name": stu.name,
                     "student_class": stu.student_class, "gender": stu.gender, "class_role": stu.class_role,
-                    "is_active": stu.is_active},
+                    "is_active": stu.is_active, "last_login_at": stu.last_login_at,
+                    "struggling": stu.struggling, "class_id": stu.class_id},
         "exams": _exams(db, me, stu),
         "typing": _typing(db, stu),
         "web": _web(db, me, stu),

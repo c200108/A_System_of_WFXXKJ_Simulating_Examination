@@ -232,6 +232,13 @@ export function themeCss(themeId, fontId, zhId, enId) {
       `--el-font-size-base:${b}px;--el-font-size-small:${b - 1}px;--el-font-size-extra-small:${b - 2}px}`
   )
   parts.push(`body{font-size:${b}px}`)
+  // v2 界面（2.35.0）整体再大一号：正文 16px（「稍大」档）起步，标题、表格跟着放大
+  const v = b + 1
+  parts.push(
+    `html.ui-v2{--el-font-size-extra-large:${v + 6}px;--el-font-size-large:${v + 4}px;--el-font-size-medium:${v + 2}px;` +
+      `--el-font-size-base:${v}px;--el-font-size-small:${v - 1}px;--el-font-size-extra-small:${v - 2}px}`
+  )
+  parts.push(`html.ui-v2 body{font-size:${v}px}`)
   // 全站字体：Element Plus 的组件大多是 font-family:inherit，跟着 body 走
   parts.push(`:root{--el-font-family:${fontStack(zhId, enId)}}`)
   parts.push(`body{font-family:var(--el-font-family)}`)

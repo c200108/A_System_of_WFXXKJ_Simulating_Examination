@@ -1,9 +1,11 @@
 <script setup>
 /** 我能参加的考试。列表由后端按班级筛过，这里只管展示。 */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../../api'
+import { isV2 } from '../../uiLayout'
+import V2Icon from '../../v2/V2Icon.vue'
 
 const router = useRouter()
 const rows = ref([])
@@ -30,10 +32,89 @@ function open(e) {
 }
 
 const fmt = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
+
+// ---------- v2（2.35.0）：标签页 + 卡片 + 截止倒计时 ----------
+const tab = ref('all')
+const shown = computed(() => (tab.value === 'todo' ? todo.value : tab.value === 'done' ? done.value : [...todo.value, ...done.value]))
+const now = ref(Date.now())
+const timer = setInterval(() => (now.value = Date.now()), 1000)
+onUnmounted(() => clearInterval(timer))
+const p2 = n => String(n).padStart(2, '0')
+const ts = t => (t ? new Date(String(t).replace(' ', 'T')).getTime() : NaN)
+function when(t) {
+  const d = new Date(ts(t))
+  if (isNaN(d)) return ''
+  const hm = `${p2(d.getHours())}:${p2(d.getMinutes())}`
+  return d.toDateString() === new Date().toDateString() ? '今天 ' + hm : `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`
+}
+function left(e) {
+  const ms = ts(e.close_at) - now.value
+  if (!(ms > 0)) return ''
+  const s = Math.floor(ms / 1000)
+  return `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
+}
+function badge(e) {
+  if (e.submitted) return e.pending_manual ? ['待评阅', 'orange'] : ['已交卷', 'green']
+  if (e.state === 'pending') return ['未开考', 'gray']
+  return e.close_at ? ['进行中', 'blue'] : ['待作答', 'orange']
+}
+function corner(e) {
+  if (e.submitted) return e.submitted_at ? `${when(e.submitted_at)} 交卷` : ''
+  if (e.state === 'pending' && e.open_at) return `${when(e.open_at)} 开考`
+  if (e.close_at) return `${when(e.close_at)} 截止`
+  return e.created_at ? `${when(e.created_at)} 发布` : ''
+}
 </script>
 
 <template>
-  <div class="page" v-loading="loading">
+  <!-- ============ v2（2.35.0）============ -->
+  <div v-if="isV2" v-loading="loading" class="se2">
+    <div class="v2-tabs">
+      <button type="button" class="v2-tab" :class="{ on: tab === 'all' }" @click="tab = 'all'">全部<span class="bd2">{{ rows.length }}</span></button>
+      <button type="button" class="v2-tab" :class="{ on: tab === 'todo' }" @click="tab = 'todo'">待完成<span class="bd2">{{ todo.length }}</span></button>
+      <button type="button" class="v2-tab" :class="{ on: tab === 'done' }" @click="tab = 'done'">已完成<span class="bd2">{{ done.length }}</span></button>
+    </div>
+    <el-empty
+      v-if="!shown.length && !loading"
+      :description="rows.length ? '这一栏没有考试' : '现在没有可以参加的考试，老师发布后会出现在这里'"
+      :image-size="90"
+    />
+    <div class="se2-grid">
+      <article v-for="e in shown" :key="e.id" class="v2-card se2-c">
+        <div class="hd">
+          <span class="v2-st" :class="badge(e)[1]">{{ badge(e)[0] }}</span>
+          <span class="when">{{ corner(e) }}</span>
+        </div>
+        <h3 :title="e.title">{{ e.title }}</h3>
+        <div class="meta">
+          <span v-if="e.duration"><V2Icon name="clock" :size="17" />{{ e.duration }} 分钟</span>
+          <span><V2Icon name="file" :size="17" />{{ e.total }} 题</span>
+          <span v-if="e.owner_name"><V2Icon name="user" :size="17" />{{ e.owner_name }}</span>
+        </div>
+        <div class="ft">
+          <template v-if="e.submitted">
+            <span v-if="e.score !== null && e.score !== undefined" class="sc">
+              <b>{{ e.score }}</b><i>{{ e.full_score ? ` / ${e.full_score} 分` : ' 分' }}</i>
+              <em v-if="e.class_rank">班内第 {{ e.class_rank }} / {{ e.class_count }}</em>
+            </span>
+            <span v-else class="lf">成绩由老师统一公布</span>
+          </template>
+          <span v-else-if="e.state === 'pending'" class="lf">到点后才能进入</span>
+          <span v-else-if="left(e)" class="lf">还剩 <b class="cd">{{ left(e) }}</b></span>
+          <span v-else class="lf">{{ e.early_submit ? '可提前交卷' : '' }}</span>
+          <span class="grow" />
+          <el-button v-if="e.submitted && e.allow_retake" @click="open(e)">再考一次</el-button>
+          <el-button v-else-if="!e.submitted && e.state === 'pending'" disabled>未开考</el-button>
+          <el-button v-else-if="!e.submitted" :type="e.close_at ? 'primary' : ''" @click="open(e)">
+            {{ e.close_at ? '进入考试' : '开始作答' }}
+          </el-button>
+        </div>
+        <p v-if="e.submitted && e.pending_manual" class="wait">这是客观题得分，操作题老师批完后总分会自动更新。</p>
+      </article>
+    </div>
+  </div>
+
+  <div v-else class="page" v-loading="loading">
     <el-empty
       v-if="!rows.length && !loading"
       description="现在没有可以参加的考试，老师发布后会出现在这里"
@@ -87,6 +168,26 @@ const fmt = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
 </template>
 
 <style scoped>
+.se2-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 16px; }
+@media (max-width: 900px) { .se2-grid { grid-template-columns: minmax(0, 1fr); } }
+.se2-c { margin: 0; padding: 22px 24px; }
+.se2-c .hd { display: flex; justify-content: space-between; align-items: center; }
+.se2-c .when { font-size: 14px; color: var(--el-text-color-secondary); white-space: nowrap; }
+.se2-c h3 { margin: 14px 0 10px; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.se2-c .meta { display: flex; flex-direction: row; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 15px; color: var(--el-text-color-secondary); }
+.se2-c .meta span { display: inline-flex; align-items: center; margin-right: 24px; white-space: nowrap; }
+.se2-c .meta .v2-icon, .se2-c .meta svg { margin-right: 6px; }
+.se2-c .ft { display: flex; align-items: center; margin-top: 16px; min-height: 40px; }
+.se2-c .ft .grow { flex: 1; }
+.se2-c .ft .el-button { min-width: 116px; height: 40px; font-size: 16px; }
+.se2-c .lf { font-size: 14px; color: var(--el-text-color-secondary); }
+.se2-c .cd { color: #e6a23c; font-family: Inter, var(--el-font-family); }
+.se2-c .sc b { font-size: 26px; color: var(--el-color-primary); }
+.se2-c .sc i { font-style: normal; font-size: 14px; color: var(--el-text-color-secondary); }
+.se2-c .sc em { margin-left: 12px; font-style: normal; font-size: 13px; color: var(--el-text-color-secondary); }
+.se2-c .wait { margin: 10px 0 0; font-size: 13px; color: #d48806; }
+
 .page {
   max-width: 980px;
   display: flex;

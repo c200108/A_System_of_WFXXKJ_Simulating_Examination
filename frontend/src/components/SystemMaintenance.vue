@@ -17,6 +17,9 @@ import { computed, onMounted, onUnmounted, ref, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, download } from '../api'
 
+/** 2.35.0：v2「系统设置」页用 —— 数据备份、系统更新、学生客户端拆成三张卡（带锚点），内容不变 */
+defineProps({ v2: { type: Boolean, default: false } })
+
 const status = ref(null)
 const loading = ref(false)
 const exporting = ref(false)
@@ -308,8 +311,8 @@ onUnmounted(stopPolling)
 </script>
 
 <template>
-  <div class="sysm" v-loading="loading">
-    <el-alert v-if="status && !agentOk" type="warning" :closable="false" show-icon class="agent">
+  <div class="sysm" :class="{ v2m: v2 }" v-loading="loading">
+    <el-alert v-if="!v2 && status && !agentOk" type="warning" :closable="false" show-icon class="agent">
       <template #title>服务器上还没装「主机助手」，导入数据和一键更新暂时用不了（导出数据不受影响）</template>
       <p>
         在服务器的项目目录里运行一次下面这条（以后每次升级会自动装好）：
@@ -317,14 +320,26 @@ onUnmounted(stopPolling)
         <el-button link type="primary" @click="copy('sudo bash scripts/host-agent-install.sh')">复制</el-button>
       </p>
     </el-alert>
-    <p v-else-if="status" class="agent-ok">
+    <p v-else-if="!v2 && status" class="agent-ok">
       ✓ 服务器主机助手已就绪<span v-if="status.agent.version">（{{ status.agent.version }} 装的）</span>
     </p>
 
     <div class="cols">
       <!-- 数据备份 -->
-      <section class="box">
-        <h4>数据备份</h4>
+      <section id="set-backup" class="box" :class="{ 'v2-card': v2 }">
+        <h4 v-if="!v2">数据备份</h4>
+        <div v-else class="v2-card-h"><h3>数据备份</h3><span class="sub">导出、导入全部数据</span></div>
+        <el-alert v-if="v2 && status && !agentOk" type="warning" :closable="false" show-icon class="agent">
+          <template #title>服务器上还没装「主机助手」，导入数据和一键更新暂时用不了（导出数据不受影响）</template>
+          <p>
+            在服务器的项目目录里运行一次下面这条（以后每次升级会自动装好）：
+            <code>sudo bash scripts/host-agent-install.sh</code>
+            <el-button link type="primary" @click="copy('sudo bash scripts/host-agent-install.sh')">复制</el-button>
+          </p>
+        </el-alert>
+        <p v-else-if="v2 && status" class="agent-ok">
+          ✓ 服务器主机助手已就绪<span v-if="status.agent.version">（{{ status.agent.version }} 装的）</span>
+        </p>
         <div class="row">
           <div class="what">
             <b>导出数据</b>
@@ -355,8 +370,9 @@ onUnmounted(stopPolling)
       </section>
 
       <!-- 一键更新 -->
-      <section class="box">
-        <h4>教师端一键更新</h4>
+      <section id="set-update" class="box" :class="{ 'v2-card': v2 }">
+        <h4 v-if="!v2">教师端一键更新</h4>
+        <div v-else class="v2-card-h"><h3>系统更新</h3><span class="sub">从 GitHub 自动下载，或上传 main 压缩包</span></div>
         <div class="row">
           <div class="what">
             <b>途径一：从 GitHub 自动下载</b>
@@ -371,7 +387,7 @@ onUnmounted(stopPolling)
             一键更新
           </el-button>
         </div>
-        <div class="row">
+        <div v-if="!v2" class="row">
           <div class="what">
             <b>下载学生客户端</b>
             <span>从本网站导出学生端 exe，自动带上本网站地址（改文件名或写进 exe），发到学生机上双击就能连。</span>
@@ -394,6 +410,17 @@ onUnmounted(stopPolling)
               @click="doUpdateZip"
             >上传并更新</el-button>
           </div>
+        </div>
+      </section>
+
+      <section v-if="v2" id="set-client" class="box v2-card">
+        <div class="v2-card-h"><h3>学生客户端</h3><span class="sub">导出带本网站地址的学生端 exe</span></div>
+        <div class="row">
+          <div class="what">
+            <b>下载学生客户端</b>
+            <span>从本网站导出学生端 exe，自动带上本网站地址（改文件名或写进 exe），发到学生机上双击就能连。</span>
+          </div>
+          <el-button type="primary" @click="openClients">下载学生客户端</el-button>
         </div>
       </section>
     </div>
@@ -509,6 +536,34 @@ onUnmounted(stopPolling)
 </template>
 
 <style scoped>
+/* v2：三张卡上下排，卡内行左右留白 */
+.v2m .cols {
+  display: block;
+}
+.v2m .box.v2-card {
+  scroll-margin-top: 80px;
+  padding: 0;
+  margin-bottom: 16px;
+}
+.v2m .box .row {
+  margin: 0 20px;
+  padding: 16px 0;
+}
+.v2m .box .agent,
+.v2m .box .agent-ok {
+  margin: 16px 20px 0;
+  width: auto;
+}
+.v2m .what > b {
+  font-size: 15px;
+}
+.v2m .what span {
+  font-size: 14px;
+}
+.v2m .job,
+.v2m .up {
+  margin: 0 0 16px;
+}
 .clients {
   min-height: 120px;
 }

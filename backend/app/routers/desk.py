@@ -55,7 +55,7 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -67,9 +67,10 @@ from ..database import get_db
 from ..deps import get_current_user
 from ..models import Exam, ExamSubmission, Student, User
 from ..schemas import ExamBrief, SignInIn, SignInOut, StudentBrief
-from ..services import docx_io, images, packcache
+from ..services import docx_io, images, logins, packcache
 from ..services.paper import num, show
 from ..services.exam import exam_duration, group_items, load_items, strip_answers, wants_shuffle
+from ..services.exam_rules import check_window, window_state
 
 router = APIRouter(prefix="/api/desk", tags=["桌面客户端"])
 
@@ -390,7 +391,7 @@ def export_pkg(
 
 
 @router.post("/signin", response_model=SignInOut, summary="学生端认人：我是谁、我考什么")
-def signin(body: SignInIn, db: Session = Depends(get_db)):
+def signin(body: SignInIn, request: Request, db: Session = Depends(get_db)):
     """考号 + 姓名 → 教师端库里的那个学生 → 他今天能考的考试。
 
     **这里不发口令给不相干的人**：只返回目标班级包含该生的考试。老师在网页上
@@ -410,6 +411,9 @@ def signin(body: SignInIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="名单里没有这个考号，请找监考老师")
     if name and stu.name != name:
         raise HTTPException(status_code=403, detail=f"考号 {no} 对应的姓名不是「{name}」")
+    # 2.35.0：学生端认人也算一次登录（学生名单「最近登录」）
+    logins.record(db, "student", stu, request)
+    db.commit()
 
     rows = db.scalars(
         select(Exam).where(Exam.is_open.is_(True)).order_by(Exam.created_at.desc())
@@ -417,6 +421,8 @@ def signin(body: SignInIn, db: Session = Depends(get_db)):
     mine = []
     for exam in rows:
         if not _covers(exam, stu.student_class):
+            continue
+        if window_state(exam) != "open":   # 2.35.0 没到开考或过了截止的不给
             continue
         if not exam.paper:
             continue
@@ -455,8 +461,7 @@ def fetch_pkg(
     exam = db.scalar(select(Exam).where(Exam.token == token))
     if not exam or not exam.paper:
         raise HTTPException(status_code=404, detail="口令无效，请向老师确认")
-    if not exam.is_open:
-        raise HTTPException(status_code=403, detail="这场考试已经关闭")
+    check_window(exam)
 
     base = (server or settings.public_base_url or "").strip().rstrip("/")
     mark = packcache.fingerprint(db, exam, base)

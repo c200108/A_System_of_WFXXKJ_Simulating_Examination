@@ -18,6 +18,9 @@ import SimHost from '../../components/sim/SimHost.vue'
 import ObjectiveAnswer from '../../components/ObjectiveAnswer.vue'
 import { useExamGuard } from '../../examGuard'
 import { perQuestion } from '../../scoreNote'
+import { isV2 } from '../../uiLayout'
+import BrandLogo from '../../components/BrandLogo.vue'
+import V2Icon from '../../v2/V2Icon.vue'
 
 const CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 const route = useRoute()
@@ -177,6 +180,29 @@ async function submit(force = false) {
   }
 }
 
+// ---------- v2（2.35.0）：答题卡 + 一屏一题 + 标记 ----------
+const flat = computed(() => {
+  const out = []
+  ;(paper.value?.groups || []).forEach((g, gi) => g.items.forEach(q => out.push({ q, g, gi })))
+  return out
+})
+const cur = ref(0)
+const curItem = computed(() => flat.value[cur.value] || null)
+const marked = ref(new Set())
+function toggleMark(id) {
+  const s = new Set(marked.value)
+  s.has(id) ? s.delete(id) : s.add(id)
+  marked.value = s
+}
+const isDone = id => !!String(answers[id] || '').trim()
+function go(i) {
+  cur.value = Math.max(0, Math.min(flat.value.length - 1, i))
+  window.scrollTo({ top: 0 })
+}
+const indexOf = id => flat.value.findIndex(x => x.q.id === id)
+const progressPct = computed(() => (paper.value?.total ? Math.round((answered.value / paper.value.total) * 100) : 0))
+const remainShort = computed(() => String(gate.remainText.value || '').replace('剩余时间 ', ''))
+
 function back() {
   if (!result.value && answered.value > 0) {
     return ElMessageBox.confirm('还没交卷，现在离开这些作答就没了。确定要走吗？', '提示', {
@@ -190,7 +216,161 @@ function back() {
 </script>
 
 <template>
-  <div class="wrap" v-loading="loading">
+  <!-- ============ v2（2.35.0）：顶栏 + 左答题卡 + 右一屏一题 ============ -->
+  <div v-if="isV2" v-loading="loading" class="et2">
+    <div v-if="tampered && !result" class="guard">
+      检测到开发者工具（F12）开着。<br />考试期间不能用，请关掉它，关掉后自动恢复答题。
+    </div>
+    <el-result v-if="loadError" icon="warning" title="无法进入考试" :sub-title="loadError">
+      <template #extra>
+        <el-button type="primary" @click="router.push('/exam')">返回考试列表</el-button>
+      </template>
+    </el-result>
+
+    <template v-else-if="paper">
+      <header class="et2-top">
+        <button type="button" class="bk" title="返回考试列表" @click="back"><V2Icon name="back" :size="20" /></button>
+        <BrandLogo :size="38" :radius="0.27" />
+        <div class="tt">
+          <b :title="paper.title">{{ paper.title }}</b>
+          <span>
+            {{ me?.name }} · {{ me?.student_class || '未分班' }} · 学号 {{ me?.student_no }} · {{ paper.total }} 题<template
+              v-if="paper.full_score"> · 满分 {{ paper.full_score }}</template><template v-if="paper.duration"> · {{ paper.duration }} 分钟</template>
+          </span>
+        </div>
+        <template v-if="!result">
+          <div class="pg">
+            <span class="l">已答</span>
+            <span class="pbar"><i :style="{ width: progressPct + '%' }" /></span>
+            <b>{{ answered }} / {{ paper.total }}</b>
+          </div>
+          <div v-if="remainShort" class="tm" :class="{ late: gate.late.value }">
+            <span>剩余</span><b>{{ remainShort }}</b>
+          </div>
+          <el-button class="sv" :title="savedAt ? savedAt + ' 已临时保存' : ''" @click="tempSave">
+            <V2Icon name="check" :size="16" />临时保存
+          </el-button>
+          <el-button type="primary" class="sb" :loading="submitting" @click="submit">交卷</el-button>
+        </template>
+        <span v-else class="v2-st green done">已交卷</span>
+      </header>
+
+      <div class="et2-body">
+        <aside class="v2-card et2-card">
+          <div class="v2-card-h">
+            <h3>答题卡</h3>
+            <span v-if="marked.size" class="r mk">已标记 {{ marked.size }} 题</span>
+          </div>
+          <div class="v2-card-b">
+            <div v-for="(g, gi) in paper.groups" :key="gi" class="grp">
+              <div class="gh">
+                <b>{{ CN[gi] || gi + 1 }}、{{ g.name || g.type }}</b>
+                <span>{{ g.items.length }} 题<template v-if="g.score"> · {{ g.score }} 分</template></span>
+              </div>
+              <div class="nums">
+                <button
+                  v-for="q in g.items"
+                  :key="q.id"
+                  type="button"
+                  class="n"
+                  :class="{
+                    on: curItem && curItem.q.id === q.id,
+                    done: isDone(q.id),
+                    mk: marked.has(q.id),
+                    ok: detailOf[q.id] && detailOf[q.id].scored && detailOf[q.id].ok,
+                    no: detailOf[q.id] && detailOf[q.id].scored && !detailOf[q.id].ok
+                  }"
+                  @click="go(indexOf(q.id))"
+                >{{ numbering[q.id] }}</button>
+              </div>
+            </div>
+            <div class="lg">
+              <span><i class="done" />已答</span>
+              <span><i />未答</span>
+              <span><i class="mk" />标记</span>
+            </div>
+          </div>
+        </aside>
+
+        <main class="et2-main">
+          <!-- 交卷结果 -->
+          <div v-if="result" class="v2-card et2-res">
+            <el-result :icon="resultIcon" :title="resultTitle">
+              <template #sub-title>
+                <p class="rsub">{{ result.message }}</p>
+                <p v-if="result.full_score" class="rsub">
+                  客观题 <b>{{ result.objective_score }}</b> / {{ result.objective_total }} 分
+                  （答对 {{ result.right_count }} / {{ result.objective_count }} 题）
+                  <template v-if="result.subjective_total">　·　操作题 {{ result.subjective_total }} 分待老师评阅</template>
+                </p>
+                <p v-else-if="result.score !== null && result.score !== undefined" class="rsub">
+                  客观题答对 {{ result.right_count }} / {{ result.objective_count }}
+                </p>
+                <p v-if="result.rank" class="rsub rank">
+                  当前排名：第 <b>{{ result.rank }}</b> 名 / 共 {{ result.rank_total }} 人
+                  <span class="tbar">（每人取最高一次的分；后面还有同学交卷，名次会变）</span>
+                </p>
+              </template>
+              <template #extra>
+                <el-button type="primary" @click="router.push('/exam')">返回考试列表</el-button>
+              </template>
+            </el-result>
+          </div>
+
+          <div v-if="curItem" class="v2-card et2-q">
+            <div class="qh">
+              <span class="v2-st blue">{{ CN[curItem.gi] || curItem.gi + 1 }}、{{ curItem.g.name || curItem.g.type }}</span>
+              <span class="qn">第 {{ cur + 1 }} 题 / 共 {{ flat.length }} 题<template v-if="curItem.q.score"> · {{ curItem.q.score }} 分</template></span>
+              <span
+                v-if="detailOf[curItem.q.id] && detailOf[curItem.q.id].scored"
+                class="badge"
+                :class="detailOf[curItem.q.id].ok ? 'b-ok' : 'b-no'"
+              >{{ detailOf[curItem.q.id].ok ? '✓ 答对' : '✕ 答错' }}</span>
+              <span class="grow" />
+              <a v-if="!result" class="mkb" :class="{ on: marked.has(curItem.q.id) }" @click="toggleMark(curItem.q.id)">
+                <V2Icon name="flag" :size="16" />{{ marked.has(curItem.q.id) ? '取消标记' : '标记本题' }}
+              </a>
+            </div>
+            <div class="stem">{{ curItem.q.stem }}</div>
+            <img v-if="curItem.q.image_url" :src="curItem.q.image_url" class="img" alt="配图" />
+            <div v-if="curItem.q.sim" class="body">
+              <SimHost :key="curItem.q.id" v-model="answers[curItem.q.id]" :sim="curItem.q.sim" :readonly="!!result" />
+            </div>
+            <div v-else-if="curItem.q.type === '操作题'" class="body">
+              <el-input
+                v-model="answers[curItem.q.id]"
+                type="textarea"
+                :rows="5"
+                :disabled="!!result || gate.timeUp.value"
+                placeholder="写下你的操作步骤"
+              />
+              <p class="sd">操作题由老师评阅</p>
+            </div>
+            <div v-else class="body">
+              <ObjectiveAnswer
+                :key="curItem.q.id"
+                v-model="answers[curItem.q.id]"
+                :q="curItem.q"
+                :disabled="!!result || gate.timeUp.value"
+                guard
+              />
+            </div>
+            <div v-if="detailOf[curItem.q.id] && detailOf[curItem.q.id].scored && !detailOf[curItem.q.id].ok" class="key">
+              正确答案：{{ optionText(curItem.q.options, detailOf[curItem.q.id].answer) }}
+            </div>
+            <div class="qf">
+              <el-button :disabled="cur === 0" @click="go(cur - 1)">‹ 上一题</el-button>
+              <span class="grow" />
+              <el-button v-if="cur < flat.length - 1" type="primary" @click="go(cur + 1)">下一题 ›</el-button>
+              <el-button v-else-if="!result" type="primary" :loading="submitting" @click="submit">交卷</el-button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </template>
+  </div>
+
+  <div v-else class="wrap" v-loading="loading">
     <!-- 开发者工具开着：盖住整页，不让交卷（examGuard.js） -->
     <!-- 剩余答题时间：左下角固定显示（2.29.0） -->
     <div v-if="paper && !result && gate.remainText.value" class="clock" :class="{ late: gate.late.value }">
@@ -313,6 +493,80 @@ function back() {
 </template>
 
 <style scoped>
+.et2 { min-height: 100vh; background: var(--v2-bg, #f4f5f8); }
+.et2-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; height: 70px; padding: 0 28px;
+  background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color-lighter); white-space: nowrap; }
+.et2-top .bk { border: 0; background: none; padding: 6px; margin-right: 12px; cursor: pointer; color: var(--el-text-color-regular); display: flex; }
+.et2-top .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0 20px 0 12px; }
+.et2-top .tt b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; }
+.et2-top .tt span { font-size: 13px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; }
+.et2-top .pg { display: flex; align-items: center; margin-right: 16px; }
+.et2-top .pg .l { font-size: 14px; color: var(--el-text-color-secondary); }
+.et2-top .pg .pbar { display: block; width: 160px; height: 6px; margin: 0 12px; border-radius: 3px; background: #eceef2; overflow: hidden; }
+.et2-top .pg .pbar i { display: block; height: 100%; background: var(--el-color-primary); }
+.et2-top .pg b { font-size: 15px; }
+.et2-top .tm { display: flex; align-items: baseline; padding: 6px 14px; margin-right: 14px; border-radius: 8px; background: #fdf3e3; color: #c27c0e; }
+.et2-top .tm span { font-size: 13px; margin-right: 6px; }
+.et2-top .tm b { font-size: 22px; font-family: Inter, var(--el-font-family); }
+.et2-top .tm.late { background: #fdecec; color: var(--el-color-danger); }
+.et2-top .sv, .et2-top .sb { height: 40px; font-size: 16px; }
+.et2-top .sv svg, .et2-top .sv .v2-icon { margin-right: 4px; }
+.et2-top .sb { min-width: 96px; }
+.et2-top .done { font-size: 15px; }
+.et2-body { display: flex; align-items: flex-start; max-width: 1320px; margin: 0 auto; padding: 22px 28px 60px; }
+.et2-card { flex: none; width: 280px; margin: 0 22px 0 0; position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow-y: auto; }
+.et2-card .mk { color: #d48806; font-size: 14px; }
+.et2-card .grp + .grp { margin-top: 16px; }
+.et2-card .gh { margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.et2-card .gh span { margin-left: 6px; font-size: 13px; color: var(--el-text-color-secondary); }
+.et2-card .nums { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-gap: 8px; }
+.et2-card .n { height: 38px; border: 1px solid var(--el-border-color); border-radius: 8px; background: var(--el-bg-color);
+  font: inherit; font-size: 15px; color: var(--el-text-color-regular); cursor: pointer; }
+.et2-card .n.done { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-5); color: var(--el-color-primary); }
+.et2-card .n.mk { border: 2px solid #e6a23c; }
+.et2-card .n.ok { background: #e7f6ec; border-color: #9fd8b1; color: #2f9e57; }
+.et2-card .n.no { background: #fdecec; border-color: #f3b4b4; color: #e05252; }
+.et2-card .n.on { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; font-weight: 700; }
+.et2-card .lg { display: flex; margin-top: 16px; font-size: 13px; color: var(--el-text-color-secondary); }
+.et2-card .lg span { display: inline-flex; align-items: center; margin-right: 16px; }
+.et2-card .lg i { width: 12px; height: 12px; margin-right: 5px; border: 1px solid var(--el-border-color); border-radius: 3px; }
+.et2-card .lg i.done { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-5); }
+.et2-card .lg i.mk { border: 2px solid #e6a23c; }
+.et2-main { flex: 1; min-width: 0; }
+.et2-res { margin-bottom: 16px; }
+.et2-q { margin: 0; padding: 28px 34px; }
+.et2-q .qh { display: flex; align-items: center; white-space: nowrap; }
+.et2-q .qh > * + * { margin-left: 12px; }
+.et2-q .qh .v2-st { font-size: 15px; line-height: 30px; padding: 0 12px; }
+.et2-q .qn { font-size: 15px; color: var(--el-text-color-secondary); }
+.et2-q .grow { flex: 1; }
+.et2-q .mkb { display: inline-flex; align-items: center; font-size: 15px; color: var(--el-text-color-regular); cursor: pointer; }
+.et2-q .mkb svg, .et2-q .mkb .v2-icon { margin-right: 6px; }
+.et2-q .mkb.on { color: #d48806; }
+.et2-q .stem { margin: 22px 0 18px; font-size: 22px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.et2-q .img { max-width: 100%; max-height: 360px; margin-bottom: 16px; border-radius: 8px; }
+.et2-q .sd { margin: 8px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
+.et2-q .key { margin-top: 12px; color: #2f9e57; font-size: 16px; }
+.et2-q .qf { display: flex; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--el-border-color-lighter); }
+.et2-q .qf .el-button { min-width: 128px; height: 44px; font-size: 16px; }
+/* 选项做成大块：一行一个，字母圆圈 */
+.et2-q :deep(label.op) { position: relative; align-items: center; margin: 0 0 12px; padding: 14px 18px; border: 1px solid var(--el-border-color-light);
+  border-radius: 10px; font-size: 19px; cursor: pointer; background: var(--el-bg-color); }
+.et2-q :deep(label.op + label.op) { margin-top: 0; }
+.et2-q :deep(label.op:hover) { border-color: var(--el-color-primary-light-5); }
+.et2-q :deep(label.op.picked) { border: 2px solid var(--el-color-primary); padding: 13px 17px; background: var(--el-color-primary-light-9); }
+.et2-q :deep(label.op input) { position: absolute; opacity: 0; width: 0; height: 0; }
+.et2-q :deep(label.op .L) { flex: none; width: 34px; height: 34px; line-height: 34px; margin-right: 14px; text-align: center;
+  border-radius: 50%; background: #f1f3f6; font-weight: 700; font-size: 16px; font-family: Inter, var(--el-font-family); color: var(--el-text-color-regular); }
+.et2-q :deep(label.op.picked .L) { background: var(--el-color-primary); color: #fff; }
+.et2-q :deep(.mtip) { font-size: 14px; margin-bottom: 10px; }
+.et2-q :deep(.bin) { font-size: 18px; height: 42px; }
+@media (max-width: 1100px) {
+  .et2-top .pg .pbar { width: 90px; }
+  .et2-card { width: 230px; }
+  .et2-card .nums { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 .gate {
   font-size: 12px;
   color: var(--el-color-warning);
@@ -389,7 +643,10 @@ function back() {
 }
 .guard {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0; /* 不用 inset：Chrome 69 不认 */
   z-index: 5000;
   display: flex;
   align-items: center;

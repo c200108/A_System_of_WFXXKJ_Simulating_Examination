@@ -21,6 +21,7 @@ os.environ["UPLOAD_DIR"] = str(TMP / "uploads")
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production"
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "admin123"
+os.environ["PWD_SCAN"] = "0"  # 初始密码标记的后台核对线程不起，测试里用 scan_unknown 同步跑
 
 import pytest  # noqa: E402
 
