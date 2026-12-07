@@ -16,15 +16,15 @@ export const NAV = [
     items: [
       { key: 'paper', icon: 'paper', label: '组卷', to: '/js/paper', need: 'user' },
       { key: 'bank', icon: 'bank', label: '题库', to: '/js/bank', need: 'user' },
-      { key: 'exams', icon: 'exam', label: '考试', to: '/js/exams', need: 'user', panel: 'exams' },
-      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/exams?panel=typing', need: 'user', panel: 'typing' }
+      { key: 'exams', icon: 'exam', label: '考试', to: '/js/exams', need: 'user' },
+      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/typing', need: 'user' }
     ]
   },
   {
     group: '班级与学生',
     items: [
-      { key: 'students', icon: 'stu', label: '学生', to: '/js/students', need: 'user', panel: 'students' },
-      { key: 'classes', icon: 'cls', label: '班级', to: '/js/students?panel=classes', need: 'user', panel: 'classes' }
+      { key: 'students', icon: 'stu', label: '学生', to: '/js/students', need: 'user' },
+      { key: 'classes', icon: 'cls', label: '班级', to: '/js/classes', need: 'user' }
     ]
   },
   {
@@ -50,10 +50,12 @@ export const NAV = [
 const HEADS = [
   ['/js/home', '', '工作台', ''],
   ['/js/scores', '数据', '成绩分析', '按考试查看分数分布、知识掌握和每题得分率。'],
-  ['/js/settings', '系统', '系统设置', '界面与字体、数据备份、系统更新、学生客户端和数据回收站。'],
+  ['/js/settings', '系统', '系统设置', '界面与字体、数据备份、系统更新、学生客户端、本机界面和数据回收站。'],
   ['/js/paper', '教学', '组卷', '按大题设好题量和分值，抽题生成试卷，可存档、导出。'],
   ['/js/bank', '教学', '题库', '全校共用的题目：筛选、编辑、停用，组卷时从这里抽题。'],
+  ['/js/typing', '教学', '打字学情', '学生打字练习的成绩排名和正确率分布。'],
   ['/js/exams', '教学', '考试', '把存档的试卷发布成考试，学生打开链接直接答题，判分在服务器上做，成绩自动汇总。'],
+  ['/js/classes', '班级与学生', '班级', '班级决定谁能给谁发考试：老师只能给自己名下的班发，管理员发的考试全体学生都收得到。'],
   ['/js/students/', '班级与学生', '学生学情', '这名学生的考试和打字记录。'],
   ['/js/students', '班级与学生', '学生', '管理学生账号；学生用「班级 + 姓名」登录，初始密码 123456。'],
   ['/js/api/', '数据', 'API 数据', '这个接口收到的数据、统计和导出。'],
@@ -61,13 +63,11 @@ const HEADS = [
   ['/js/feedback', '系统', '反馈', '需求和问题反馈，管理员可以回复、置顶。'],
   ['/js/changelog', '系统', '更新日志', '系统各版本的改动记录。'],
   ['/js/users', '系统', '账号', '教师和管理员账号，以及个人云盘空间分配。'],
-  ['/js/profile', '系统', '我的账号', '个人资料、密码、个人云盘和数据回收站。']
+  ['/js/profile', '系统', '我的账号', '个人资料、密码、登录记录和个人云盘。']
 ]
 
 /** 工作台里的子标签单独有标题（侧栏上也是单独一项） */
 const PANEL_HEADS = {
-  'typing@/js/exams': ['教学', '打字学情', '学生打字练习的成绩排名和正确率分布。'],
-  'classes@/js/students': ['班级与学生', '班级', '班级决定谁能给谁发考试：老师只能给自己名下的班发，管理员发的考试全体学生都收得到。'],
   'import@/js/bank': ['教学', '题库', '上传 Excel 或 CSV 模板文件，批量导入题目；重复的题自动跳过。'],
   'sims@/js/bank': ['教学', '题库', 'Windows、WPS、网页、AI 工具等仿真环境和判分规则。'],
   'typing-texts@/js/bank': ['教学', '题库', '打字练习用的文章，按模式、难度和主题管理。']

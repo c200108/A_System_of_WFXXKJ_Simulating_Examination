@@ -13,6 +13,13 @@ import { currentUser } from '../auth'
 import RecycleBin from '../components/RecycleBin.vue'
 import SystemMaintenance from '../components/SystemMaintenance.vue'
 import ThemePicker from '../components/ThemePicker.vue'
+import { localLayout, setLocalLayout, siteLayout } from '../uiLayout'
+
+// 这台电脑自己用哪个界面（原来在右上角账号菜单里，2.35.0 起放这里）：跟全站 / 经典版 / v2
+const mine = computed({
+  get: () => localLayout.value || '',
+  set: v => setLocalLayout(v)
+})
 
 const route = useRoute()
 const root = computed(() => !!currentUser.value?.is_root)
@@ -26,6 +33,7 @@ const MENU = computed(() => [
         ['set-client', '学生客户端']
       ]
     : []),
+  ['set-local', '本机界面'],
   ['set-bin', '数据回收站']
 ])
 const active = ref('')
@@ -43,9 +51,14 @@ function jump(id) {
 // 滚动时高亮当前所在的卡
 function onScroll() {
   let hit = MENU.value[0]?.[0]
+  let last = -Infinity
   for (const [id] of MENU.value) {
     const el = document.getElementById(id)
-    if (el && el.getBoundingClientRect().top < 160) hit = id
+    if (!el) continue
+    const t = el.getBoundingClientRect().top
+    // 左右并排的卡（数据备份 / 系统更新）顶边一样高，算前一张
+    if (t < 160 && t > last + 2) hit = id
+    last = Math.max(last, t)
   }
   active.value = hit
 }
@@ -78,6 +91,19 @@ onBeforeUnmount(() => {
         </div>
         <SystemMaintenance v2 />
       </template>
+      <div id="set-local" class="v2-card">
+        <div class="v2-card-h">
+          <h3>本机界面</h3>
+          <span class="sub">只影响这台电脑这个浏览器；全站默认是{{ siteLayout === 'v2' ? '新版 v2' : '经典版' }}</span>
+        </div>
+        <div class="v2-card-b">
+          <el-radio-group v-model="mine">
+            <el-radio-button value="">跟全站</el-radio-button>
+            <el-radio-button value="v1">经典版</el-radio-button>
+            <el-radio-button value="v2">新版 v2</el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
       <div id="set-bin" class="v2-card">
         <div class="v2-card-h">
           <h3>数据回收站</h3>

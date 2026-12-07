@@ -60,8 +60,20 @@ const teacherRoutes = {
     // 合并前的老地址：重定向到新位置，并带上要展开哪个面板。
     // 老师收藏夹里存的链接不会失效。
     { path: 'import', redirect: { path: '/js/bank', query: { panel: 'import' } } },
-    { path: 'classes', redirect: { path: '/js/students', query: { panel: 'classes' } } },
-    { path: 'typing', redirect: { path: '/js/exams', query: { panel: 'typing' } } },
+    // v2：班级单独一页（侧栏「班级」）；经典版仍是「学生」页里的「班级管理」面板
+    {
+      path: 'classes',
+      component: () => import('./views/Classes.vue'),
+      meta: { title: '班级' },
+      beforeEnter: () => (isV2.value ? true : { path: '/js/students', query: { panel: 'classes' } })
+    },
+    // v2：打字学情单独一页（侧栏「打字学情」）；经典版仍是「考试」页里的面板
+    {
+      path: 'typing',
+      component: () => import('./views/TypingAdmin.vue'),
+      meta: { title: '打字学情' },
+      beforeEnter: () => (isV2.value ? true : { path: '/js/exams', query: { panel: 'typing' } })
+    },
     {
       path: 'typing-texts',
       redirect: { path: '/js/bank', query: { panel: 'typing-texts' } }

@@ -7,7 +7,18 @@
  * 以后再加一个模块，往 panels 里加一项就行。
  */
 import { defineAsyncComponent } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PanelGroup from '../components/PanelGroup.vue'
+import { isV2 } from '../uiLayout'
+
+// v2：考试、打字学情是侧栏上的两页，这里只放考试管理；老地址 ?panel=typing 转到打字学情页
+const route = useRoute()
+const router = useRouter()
+if (isV2.value && route.query.panel === 'typing') {
+  const { panel, ...rest } = route.query
+  router.replace({ path: '/js/typing', query: rest })
+}
+const ExamsPage = defineAsyncComponent(() => import('./Exams.vue'))
 
 const panels = [
   {
@@ -28,5 +39,6 @@ const panels = [
 </script>
 
 <template>
-  <PanelGroup :panels="panels" storage-key="exam-hub" default-key="exams" />
+  <ExamsPage v-if="isV2" />
+  <PanelGroup v-else :panels="panels" storage-key="exam-hub" default-key="exams" />
 </template>

@@ -267,7 +267,7 @@ function cardCmd(cmd, c) {
   else if (cmd === 'seat-remove') removeSeat(c)
 }
 function goRoster(c) {
-  router.push({ path: '/js/students', query: { panel: 'students', class: c.id } })
+  router.push({ path: '/js/students', query: isV2.value ? { class: c.id } : { panel: 'students', class: c.id } })
 }
 async function goLogs(c) {
   await openDetail(c)

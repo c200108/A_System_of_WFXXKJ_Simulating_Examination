@@ -904,7 +904,8 @@ html.ui-v2.dark .v2-who .av {
   align-items: center;
   flex-wrap: nowrap;
 }
-.v2-act > * + * {
+.v2-act > * + *,
+.v2-ph-r > * + * {
   margin-left: 10px;
 }
 .v2-act .el-button + .el-button {

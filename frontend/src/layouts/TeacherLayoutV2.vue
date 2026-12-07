@@ -19,7 +19,6 @@ import { api } from '../api'
 import { clearAuth, currentUser, setUser } from '../auth'
 import { siteConfig, year } from '../siteConfig'
 import { openCloud } from '../cloud'
-import { toggleLocalLayout } from '../uiLayout'
 import BrandLogo from '../components/BrandLogo.vue'
 import FeedbackNews from '../components/FeedbackNews.vue'
 import V2Icon from '../v2/V2Icon.vue'
@@ -51,8 +50,8 @@ const nav = computed(() =>
 )
 
 // 工作台默认打开的标签：和 PanelGroup 记在本机的一致
-const HUB_DEFAULT = { '/js/exams': 'exams', '/js/students': 'students', '/js/bank': 'bank' }
-const HUB_KEY = { '/js/exams': 'exam-hub', '/js/students': 'student-hub', '/js/bank': 'bank-hub' }
+const HUB_DEFAULT = { '/js/bank': 'bank' }
+const HUB_KEY = { '/js/bank': 'bank-hub' }
 function hubPanel(path) {
   const q = String(route.query.panel || '')
   if (q) return q
@@ -182,10 +181,6 @@ async function logout() {
   router.push('/js/login')
 }
 function onUserCommand(cmd) {
-  if (cmd === 'profile') router.push('/js/profile')
-  if (cmd === 'cloud') openCloud()
-  if (cmd === 'recycle') router.push({ path: '/js/profile', query: { panel: 'recycle' } })
-  if (cmd === 'layout') toggleLocalLayout()
   if (cmd === 'logout') logout()
 }
 </script>
@@ -226,14 +221,6 @@ function onUserCommand(cmd) {
           <V2Icon :name="folded && !narrow ? 'unfold' : 'fold'" />
           <span v-show="showLabels" class="v2-nl">收起导航</span>
         </button>
-        <div v-show="showLabels" class="v2-ver">
-          <span>{{ siteConfig.school || '' }}</span>
-          <template v-if="version">
-            <span v-if="siteConfig.school"> · </span>
-            <router-link v-if="user?.role === 'admin'" to="/js/changelog" title="查看更新日志">v{{ version }}</router-link>
-            <span v-else>v{{ version }}</span>
-          </template>
-        </div>
       </div>
     </aside>
 
@@ -273,11 +260,8 @@ function onUserCommand(cmd) {
           </span>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="profile">我的账号</el-dropdown-item>
-              <el-dropdown-item command="cloud">个人云盘</el-dropdown-item>
-              <el-dropdown-item command="recycle">数据回收站</el-dropdown-item>
-              <el-dropdown-item command="layout" divided>切换到经典版界面</el-dropdown-item>
-              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              <!-- 只留退出：我的账号、云盘在侧栏和顶栏都有，回收站和界面切换在「系统设置」 -->
+              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
