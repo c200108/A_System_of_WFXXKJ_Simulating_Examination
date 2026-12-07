@@ -3,7 +3,7 @@ from typing import Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .siteconfig import site
+from .siteconfig import PaperSectionConf, site
 
 # 分数：整数照旧是整数，按题型卷子平均赋分后可能带小数（2.29.0，40 题每题 2.5 分）
 Num = Union[int, float]
@@ -26,6 +26,7 @@ class UserOut(ORMModel):
     class_ids: list[int] = []          # 名下的班，管理员分配
     class_names: list[str] = []
     created_at: datetime | None = None
+    last_login_at: datetime | None = None
     # 部署时建的那个系统管理员（ADMIN_USERNAME）：只有它能备份还原、一键更新
     is_root: bool = False
 
@@ -228,6 +229,8 @@ class StudentAdminOut(StudentOut):
     （登录、/api/student/me、首页）只给 StudentOut，看不到这一项。"""
 
     struggling: bool = False
+    last_login_at: datetime | None = None   # 2.35.0 最近登录
+    pwd_initial: bool | None = None         # 2.35.0 还在用初始密码；空 = 还没核对
 
 
 class StudentCreate(BaseModel):
@@ -257,7 +260,10 @@ class StudentBulkIn(BaseModel):
     ids: list[int] = Field(default_factory=list)
     # mark/unmark_struggling：批量设 / 取消学困生；set_male / set_female：批量设性别
     action: Literal["delete", "disable", "enable", "reset_password",
-                    "mark_struggling", "unmark_struggling", "set_male", "set_female"]
+                    "mark_struggling", "unmark_struggling", "set_male", "set_female",
+                    "move_class"]
+    # move_class（2.35.0 批量调班）：调到哪个班
+    class_id: int | None = None
 
 
 class StudentBatchIn(BaseModel):
@@ -295,6 +301,15 @@ class StudentExamOut(BaseModel):
     allow_retake: bool = False
     submitted_at: datetime | None = None
     created_at: datetime | None = None
+    # 2.35.0 v2 学生端考试卡片：时长、发布老师、开考 / 截止、班内名次
+    duration: str = ""
+    owner_name: str = ""
+    early_submit: bool = False
+    open_at: datetime | None = None
+    close_at: datetime | None = None
+    state: str = "open"               # pending / open
+    class_rank: int | None = None     # 只在给看分数时有
+    class_count: int | None = None
 
 
 class StudentHomeOut(BaseModel):
@@ -310,6 +325,7 @@ class StudentHomeOut(BaseModel):
     typing_count: int = 0
     typing_best_speed: int = 0
     typing_avg_accuracy: int = 0
+    pwd_initial: bool = False         # 2.35.0 还在用初始密码，首页提醒去改
 
 
 # ---------- 题目 ----------
@@ -395,6 +411,10 @@ class PaperGenerateIn(BaseModel):
     section_counts: dict[str, int] = Field(default_factory=dict)
     # 改过的大题分值，键是大题名；不传就用 config.yaml 里的
     section_scores: dict[str, int] = Field(default_factory=dict)
+    # 2.35.0：页面上临时调过的卷面结构（加大题、删大题、调顺序、改每组题量和范围）。
+    # 传了就整个替代 config.yaml 的 paper.sections，只管这一次组卷，不写回配置；
+    # 题量就在各组的 count 里，section_counts 对它不起作用
+    custom_sections: list[PaperSectionConf] | None = Field(default=None, max_length=20)
     scopes: list[str] | None = None       # 为空表示全部知识范围
     use_pinned: bool = Field(default_factory=lambda: site.paper.use_pinned)
     require_answer: bool = Field(default_factory=lambda: site.paper.require_answer)
@@ -491,6 +511,9 @@ class ExamCreate(BaseModel):
     max_attempts: int | None = Field(default=None, ge=0, le=99)
     rate_window: int | None = Field(default=None, ge=0, le=1440)
     rate_max: int | None = Field(default=None, ge=0, le=99)
+    # 2.35.0：开考 / 截止时间，空 = 不限
+    open_at: datetime | None = None
+    close_at: datetime | None = None
 
 
 class ExamUpdate(BaseModel):
@@ -506,6 +529,8 @@ class ExamUpdate(BaseModel):
     max_attempts: int | None = Field(default=None, ge=0, le=99)
     rate_window: int | None = Field(default=None, ge=0, le=1440)
     rate_max: int | None = Field(default=None, ge=0, le=99)
+    open_at: datetime | None = None
+    close_at: datetime | None = None
 
 
 class ExamOut(ORMModel):
@@ -526,6 +551,9 @@ class ExamOut(ORMModel):
     target_classes: str = ""       # 班级名，逗号分隔；空串表示全体学生
     target_class_ids: list[int] = []
     created_at: datetime | None = None
+    open_at: datetime | None = None   # 2.35.0 开考时间
+    close_at: datetime | None = None  # 2.35.0 截止时间
+    state: str = "open"               # closed / pending / ended / open
     submission_count: int = 0
     student_count: int = 0         # 交卷人数（一个人交几次算一个）
     avg_score: float | None = None

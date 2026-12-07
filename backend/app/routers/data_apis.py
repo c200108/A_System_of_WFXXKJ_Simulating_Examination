@@ -113,7 +113,7 @@ def _owner_names(db: Session, ids) -> dict[int, str]:
     return {u.id: (u.name or u.username) for u in db.scalars(select(User).where(User.id.in_(ids)))}
 
 
-def _summary(db: Session, api: DataApi, owners: dict, today_counts: dict) -> dict:
+def _summary(db: Session, api: DataApi, owners: dict, today_counts: dict, students: dict | None = None) -> dict:
     return {
         "id": api.id, "name": api.name, "description": api.description, "template": api.template,
         "template_name": svc.TEMPLATES.get(api.template, api.template),
@@ -121,6 +121,8 @@ def _summary(db: Session, api: DataApi, owners: dict, today_counts: dict) -> dic
         "owner_name": owners.get(api.owner_id or 0, "（已无主）"),
         "record_count": api.record_count or 0, "today_count": today_counts.get(api.id, 0),
         "last_received_at": api.last_received_at, "created_at": api.created_at,
+        # 2.35.0：对上名单的学生人数（v2 卡片「对上学生」）
+        "student_count": (students or {}).get(api.id, 0),
     }
 
 
@@ -162,8 +164,12 @@ def list_apis(owner_id: int | None = None, me: User = Depends(get_current_user),
         select(DataRecord.api_id, func.count()).where(
             DataRecord.api_id.in_([r.id for r in rows]), DataRecord.received_at >= start)
         .group_by(DataRecord.api_id)).all()) if rows else {}
+    students = dict(db.execute(
+        select(DataRecord.api_id, func.count(func.distinct(DataRecord.student_id))).where(
+            DataRecord.api_id.in_([r.id for r in rows]), DataRecord.student_id.is_not(None))
+        .group_by(DataRecord.api_id)).all()) if rows else {}
     owners = _owner_names(db, [r.owner_id for r in rows])
-    out = {"items": [_summary(db, r, owners, today) for r in rows], "templates": svc.TEMPLATES}
+    out = {"items": [_summary(db, r, owners, today, students) for r in rows], "templates": svc.TEMPLATES}
     if me.role == "admin":
         out["teachers"] = [{"id": u.id, "name": u.name or u.username}
                            for u in db.scalars(select(User).order_by(User.id))]

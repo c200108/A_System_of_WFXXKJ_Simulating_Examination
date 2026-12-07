@@ -44,7 +44,7 @@ from ..services.exam import (
     question_stats,
 )
 
-from ..services.exam_rules import all_items, fmt_seconds, items_for, people_count
+from ..services.exam_rules import all_items, fmt_seconds, items_for, people_count, window_state
 
 router = APIRouter(prefix="/api/exams", tags=["考试"])
 
@@ -57,6 +57,7 @@ def _to_out(exam: Exam, db: Session | None = None) -> ExamOut:
     item.submission_count = len(subs)
     item.student_count = people_count(exam)
     item.paper_duration = exam.paper.duration if exam.paper else ""
+    item.state = window_state(exam)
     item.avg_score = round(sum(s.score for s in subs) / len(subs), 1) if subs else None
     item.full_score = max((s.objective_total + s.subjective_total for s in subs), default=0)
     # 还有几份卷子的操作题没批完。graded_at 只在**全批完**时才落，
@@ -72,6 +73,20 @@ def _to_out(exam: Exam, db: Session | None = None) -> ExamOut:
         by_name = {c.display: c.id for c in rows}
         item.target_class_ids = [by_name[n] for n in names if n in by_name]
     return item
+
+
+def _naive(t):
+    """带时区的时间换成系统时间（clock 口径，不带时区）；本来就不带的原样用。"""
+    if t is None or t.tzinfo is None:
+        return t
+    from .. import clock
+
+    return (t.astimezone().replace(tzinfo=None) + clock.offset()).replace(microsecond=0)
+
+
+def _check_times(open_at, close_at) -> None:
+    if open_at and close_at and close_at <= open_at:
+        raise HTTPException(status_code=400, detail="截止时间要晚于开考时间")
 
 
 def _resolve_targets(db: Session, user: User, class_ids: list[int]) -> str:
@@ -186,6 +201,8 @@ def create_exam(
     if not paper.items:
         raise HTTPException(status_code=400, detail="这份试卷没有题目")
 
+    body.open_at, body.close_at = _naive(body.open_at), _naive(body.close_at)
+    _check_times(body.open_at, body.close_at)
     exam = Exam(
         paper_id=paper.id,
         title=body.title or paper.title,
@@ -199,6 +216,8 @@ def create_exam(
         max_attempts=body.max_attempts or 0,
         rate_window=body.rate_window or 0,
         rate_max=body.rate_max or 0,
+        open_at=body.open_at,
+        close_at=body.close_at,
         target_classes=_resolve_targets(db, user, body.target_class_ids),
         created_by=user.id,
     )
@@ -262,6 +281,10 @@ def update_exam(
     for k in ("max_attempts", "rate_window", "rate_max"):
         if k in data and data[k] is None:
             data[k] = 0
+    for k in ("open_at", "close_at"):
+        if k in data:
+            data[k] = _naive(data[k])
+    _check_times(data.get("open_at", exam.open_at), data.get("close_at", exam.close_at))
 
     for k, v in data.items():
         setattr(exam, k, v)

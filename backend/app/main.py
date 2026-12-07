@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .siteconfig import site
+from .services import logins as _logins  # noqa: F401  注册「改了密码哈希就清初始密码标记」的监听
 from .routers import (
     app_mobile,
     auth,
@@ -32,6 +33,7 @@ from .routers import (
     students,
     take,
     typing_train,
+    v2,
 )
 
 app = FastAPI(
@@ -121,6 +123,7 @@ app.include_router(client_export.router)  # 系统管理员从本网站导出带
 app.include_router(data_apis.router)  # 教师端「API」板块：老师建接口、看数据表单和大图
 app.include_router(hook.router)  # 第三方教学网页往 API 里送数据，认每个 API 自己的密钥
 app.include_router(insight.router)
+app.include_router(v2.router)  # v2 界面的汇总接口（2.35.0）：工作台、搜索、消息、指标卡
 app.include_router(cloud.router)  # 个人云盘（2.25.0）：OpenList，每位老师一块空间
 app.include_router(office.router)  # 云盘里在线编辑 Word / Excel / PPT（2.33.0，OnlyOffice，可选）
 app.include_router(system.router)  # 系统管理员：备份导出导入、一键更新（交给宿主机的主机助手）  # 学生学情：考试、排名、打字、第三方网页数据

@@ -21,7 +21,7 @@ import json
 from urllib.parse import quote
 from pydantic import BaseModel
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from openpyxl import Workbook
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session
@@ -49,9 +49,9 @@ from ..security import (
 )
 from ..routers.classes import owned_class_ids
 from ..routers.take import _submit_out as submit_out
-from ..services.exam_rules import answer_seconds, check_submit
+from ..services.exam_rules import answer_seconds, check_submit, check_window, window_state
 from ..services.exam import exam_duration, submission_scores
-from ..services import recycle, roster
+from ..services import logins, recycle, roster
 from ..services.paper import num, show
 from ..services.exam import (
     grade,
@@ -214,6 +214,7 @@ def _student_token(row: Student, db: Session) -> StudentTokenOut:
 # ================================================================ 学生端
 @student_api.post("/login", response_model=StudentTokenOut, summary="学生登录（学号 + 密码）")
 def student_login(
+    request: Request,
     student_no: str = Query(..., description="学号"),
     password: str = Query(..., description="密码"),
     db: Session = Depends(get_db),
@@ -221,10 +222,21 @@ def student_login(
     row = db.scalar(select(Student).where(Student.student_no == student_no.strip()))
     # 学号登录只认库里存的密码：建号时是学号，老师重置后是 123456（RESET_PASSWORD）
     if not row or not verify_password(password, row.password_hash):
+        if row:
+            logins.record(db, "student", row, request, ok=False)
+            db.commit()
         raise HTTPException(status_code=400, detail="学号或密码不正确")
     if not row.is_active:
         raise HTTPException(status_code=403, detail="账号已停用，请找老师")
+    _logged_in(db, row, request, password)
     return _student_token(row, db)
+
+
+def _logged_in(db: Session, row: Student, request: Request | None, plain: str) -> None:
+    """登录成功：记登录记录；明文在手，顺手把「还在用初始密码」标记写对（2.35.0）。"""
+    logins.record(db, "student", row, request)
+    row.pwd_initial = logins.initial_by_plain(row, plain)
+    db.commit()
 
 
 def _out(rows) -> list[StudentOut]:
@@ -269,6 +281,7 @@ def find_account(db: Session, account: str, class_id: int | None = None) -> list
 @student_api.post("/login-by-name", response_model=StudentTokenOut,
                   summary="学生登录（班级 + 中文姓名 + 密码，初始密码 123456）")
 def student_login_by_name(
+    request: Request,
     name: str = Query(..., description="中文姓名；重名的同学填学号"),
     password: str = Query(..., description="密码"),
     class_id: int | None = Query(None, description="登录页选的班级；老客户端不传"),
@@ -298,6 +311,7 @@ def student_login_by_name(
     if len(active) > 1:
         raise HTTPException(status_code=409,
                             detail=f"有 {len(active)} 位同学叫「{who}」，请改填学号登录")
+    _logged_in(db, active[0], request, password)
     return _student_token(active[0], db)
 
 
@@ -327,11 +341,12 @@ def student_change_password(
     if verify_password(pwd, me.password_hash):
         raise HTTPException(status_code=400, detail="新密码和原密码一样，换一个吧")
     me.password_hash = hash_password(pwd)
+    me.pwd_initial = False
     db.commit()
     return {"ok": True}
 
 
-def _visible_exams(db: Session, me: Student) -> list[Exam]:
+def _visible_exams(db: Session, me: Student, with_ended: bool = False) -> list[Exam]:
     """学生能看到的考试：开着的，且班级对得上。
 
     target_classes 留空表示所有班都能看。老师填了班级就只发给那几个班，
@@ -340,6 +355,9 @@ def _visible_exams(db: Session, me: Student) -> list[Exam]:
     rows = db.scalars(select(Exam).where(Exam.is_open.is_(True)).order_by(Exam.id.desc())).all()
     out = []
     for e in rows:
+        # 2.35.0：过了截止时间的不再列出；没到开考时间的列出来，标「未开始」
+        if window_state(e) == "ended" and not with_ended:
+            continue
         wanted = [c.strip() for c in (e.target_classes or "").split(",") if c.strip()]
         if not wanted or me.student_class in wanted:
             out.append(e)
@@ -362,10 +380,15 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
         )
     }
 
+    owner_ids = {e.created_by for e in exams if e.created_by}
+    owners = ({u.id: (u.name or u.username) for u in db.scalars(select(User).where(User.id.in_(owner_ids)))}
+              if owner_ids else {})
+
     out = []
     for e in exams:
         sub = done.get(e.id)
         visible = sub is not None and e.show_score
+        rank = _class_rank(e, me) if visible else (None, None)
         out.append(
             StudentExamOut(
                 id=e.id,
@@ -384,13 +407,35 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
                 allow_retake=e.allow_retake,
                 submitted_at=sub.submitted_at if sub else None,
                 created_at=e.created_at,
+                duration=exam_duration(e) or "",
+                owner_name=owners.get(e.created_by or 0, ""),
+                early_submit=bool(e.early_submit),
+                open_at=e.open_at,
+                close_at=e.close_at,
+                state=window_state(e),
+                class_rank=rank[0],
+                class_count=rank[1],
             )
         )
     return out
 
 
+def _class_rank(exam: Exam, me: Student) -> tuple[int | None, int | None]:
+    """我在本班交卷同学里排第几（每人取最高分，并列同名次）。"""
+    best: dict[int, float] = {}
+    for s in exam.submissions:
+        if s.student_id is None or s.student_class != me.student_class:
+            continue
+        best[s.student_id] = max(best.get(s.student_id, s.score or 0), s.score or 0)
+    if me.id not in best:
+        return None, None
+    mine = best[me.id]
+    return 1 + sum(1 for v in best.values() if v > mine), len(best)
+
+
 def _exam_for(db: Session, me: Student, exam_id: int) -> Exam:
-    exam = next((e for e in _visible_exams(db, me) if e.id == exam_id), None)
+    # 截止了的也要找得到：交卷有宽限期，取卷时由 check_window 报「已于几点截止」
+    exam = next((e for e in _visible_exams(db, me, with_ended=True) if e.id == exam_id), None)
     if not exam:
         raise HTTPException(status_code=404, detail="这场考试不存在或已经关闭")
     return exam
@@ -402,7 +447,7 @@ def student_exam_live(
 ):
     """老师考试进行中打开「允许提前交卷」，答题页要跟着放行（取卷时只读过一次）。"""
     exam = _exam_for(db, me, exam_id)
-    return {"early_submit": bool(exam.early_submit), "is_open": bool(exam.is_open)}
+    return {"early_submit": bool(exam.early_submit), "is_open": window_state(exam) in ("open", "pending")}
 
 
 @student_api.get("/exams/{exam_id}/paper", summary="取卷（不含答案）")
@@ -410,6 +455,7 @@ def student_paper(
     exam_id: int, me: Student = Depends(get_current_student), db: Session = Depends(get_db)
 ):
     exam = _exam_for(db, me, exam_id)
+    check_window(exam)
 
     # 交满次数的直接拦在取卷这一步（交卷频率只在交卷时查：取卷不算交）
     try:
@@ -442,6 +488,7 @@ def student_submit(
     db: Session = Depends(get_db),
 ):
     exam = _exam_for(db, me, exam_id)
+    check_window(exam, submitting=True)
     answers = {str(k): str(v) for k, v in (body.get("answers") or {}).items()}
 
     # 重考次数、交卷频率（考试设置里定）；超了不收，答题页原样留着
@@ -650,6 +697,7 @@ def student_home(me: Student = Depends(get_current_student), db: Session = Depen
         typing_count=typing_count,
         typing_best_speed=int(best),
         typing_avg_accuracy=round(avg_acc),
+        pwd_initial=bool(me.pwd_initial) if me.pwd_initial is not None else still_initial(me),
     )
 
 
@@ -679,7 +727,10 @@ def list_students(
         stmt = stmt.where(Student.name.like(like) | Student.student_no.like(like))
     stmt = stmt.order_by(Student.student_class, Student.student_no).limit(limit)
     # 老师只看得到自己班的（_mine），学困生标记跟着出去
-    return [StudentAdminOut.model_validate(r) for r in db.scalars(stmt)]
+    rows = list(db.scalars(stmt))
+    if any(r.pwd_initial is None for r in rows):
+        logins.kick_scan()     # 还没核对过初始密码的，后台慢慢补（2.35.0）
+    return [StudentAdminOut.model_validate(r) for r in rows]
 
 
 @admin_api.get("/classes", response_model=list[str], summary="出现过的班级，供筛选下拉")
@@ -716,6 +767,7 @@ def create_student(
         password_hash=hash_password(pwd),
         struggling=bool(body.struggling),
         created_by=me.id,
+        pwd_initial=pwd in (NAME_LOGIN_PASSWORD, legacy_initial_password(no)),
     )
     db.add(row)
     db.commit()
@@ -763,7 +815,9 @@ def update_student(
 
     data = body.model_dump(exclude_unset=True)
     if data.pop("password", None):
-        row.password_hash = hash_password(check_student_password(body.password))
+        plain = check_student_password(body.password)
+        row.password_hash = hash_password(plain)
+        row.pwd_initial = logins.initial_by_plain(row, plain)
 
     # 换班时显示名要跟着换，成绩筛选和导出都用那个字符串
     if "class_id" in data:
@@ -835,6 +889,16 @@ def bulk_students(
         # 统一重置成 123456（见 RESET_PASSWORD），学号版、姓名登录版、学生网页都认
         for r in rows:
             r.password_hash = hash_password(RESET_PASSWORD)
+            r.pwd_initial = True
+    elif body.action == "move_class":
+        # 批量调班（2.35.0）：和单个编辑里换班同一套规矩 —— 老师只能在自己的班之间调，
+        # 调走的学生卸任原来班里的班干部
+        cls = _own_class(db, _scope(db, me), body.class_id, required=True)
+        for r in rows:
+            if (cls.id if cls else None) != r.class_id:
+                r.class_role = ""
+            r.class_id = cls.id if cls else None
+            r.student_class = cls.display if cls else ""
     else:  # delete
         # 先进回收站：账号连同"答卷、打字成绩挂在谁名下"一起记下，还原后原样接上
         recycle.trash(db, me, "student", f"{len(rows)} 名学生", Student, [r.id for r in rows],

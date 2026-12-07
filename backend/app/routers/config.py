@@ -29,8 +29,11 @@ FONTS = ("normal", "large", "larger", "huge")
 # 列表和 frontend/src/theme.js 的 ZH_FONTS / EN_FONTS 保持一致。英文默认 Times New Roman。
 FONTS_ZH = ("system", "noto-sans-sc", "noto-serif-sc", "lxgw-wenkai", "zcool-xiaowei", "zcool-kuaile", "smiley-sans")
 FONTS_EN = ("times", "follow", "arial", "inter", "roboto", "lexend", "comic-neue", "source-serif-4", "merriweather")
-UI_DEFAULT = {"theme": "default", "font": "large", "font_zh": "system", "font_en": "times"}
-UI_CHOICES = {"theme": THEMES, "font": FONTS, "font_zh": FONTS_ZH, "font_en": FONTS_EN}
+# 界面版本（2.35.0）：v1 经典版（顶栏菜单），v2 新版（左侧导航 + 吸顶顶栏）。只换外壳和样式，功能两版一样；
+# 切换是纯前端的事，存下来后其他人刷新页面就换，服务不用重启。/dazi 打字页两版都不变。
+LAYOUTS = ("v1", "v2")
+UI_DEFAULT = {"theme": "default", "font": "large", "font_zh": "system", "font_en": "times", "layout": "v1"}
+UI_CHOICES = {"theme": THEMES, "font": FONTS, "font_zh": FONTS_ZH, "font_en": FONTS_EN, "layout": LAYOUTS}
 
 
 def ui_settings(db: Session) -> dict:
@@ -48,9 +51,11 @@ class UiIn(BaseModel):
     # 老版本教师端 APP 只传主题和字号：不传就保持原来的字体不动
     font_zh: Optional[Literal[FONTS_ZH]] = None  # type: ignore[valid-type]
     font_en: Optional[Literal[FONTS_EN]] = None  # type: ignore[valid-type]
+    # 界面版本（2.35.0），老 APP 不传就保持不变
+    layout: Optional[Literal[LAYOUTS]] = None  # type: ignore[valid-type]
 
 
-@router.put("/ui", summary="改全站界面主题、字号、中英文字体（系统管理员）")
+@router.put("/ui", summary="改全站界面主题、字号、中英文字体、界面版本（系统管理员）")
 def set_ui(body: UiIn, _: User = Depends(require_root), db: Session = Depends(get_db)):
     for key, value in body.model_dump().items():
         if value is None:

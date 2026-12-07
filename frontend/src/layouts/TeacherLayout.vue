@@ -8,6 +8,7 @@ import { siteConfig, year } from '../siteConfig'
 import BrandLogo from '../components/BrandLogo.vue'
 import FeedbackNews from '../components/FeedbackNews.vue'
 import { openCloud } from '../cloud'
+import { toggleLocalLayout } from '../uiLayout'
 
 const route = useRoute()
 const router = useRouter()
@@ -72,6 +73,7 @@ function onUserCommand(cmd) {
   if (cmd === 'profile') router.push('/js/profile')
   if (cmd === 'cloud') openCloud()
   if (cmd === 'recycle') router.push({ path: '/js/profile', query: { panel: 'recycle' } })
+  if (cmd === 'layout') toggleLocalLayout() // 2.35.0：本机换成 v2 新版界面
   if (cmd === 'logout') logout()
 }
 </script>
@@ -116,6 +118,7 @@ function onUserCommand(cmd) {
               <el-dropdown-item command="profile">我的账号</el-dropdown-item>
               <el-dropdown-item command="cloud">个人云盘</el-dropdown-item>
               <el-dropdown-item command="recycle">数据回收站</el-dropdown-item>
+              <el-dropdown-item command="layout" divided>切换到新版界面</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>

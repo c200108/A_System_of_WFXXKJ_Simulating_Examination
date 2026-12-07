@@ -34,6 +34,38 @@ from ..models import Exam, ExamDraw, ExamSubmission
 from .exam import ItemCache, load_draw_items, load_items, load_questions, wants_shuffle
 
 REDRAW_TYPES = ("选择题", "判断题", "填空题")
+# 到了截止时间还在答的，交卷再宽限这么久（网络慢、最后一秒点交卷）
+CLOSE_GRACE = timedelta(minutes=5)
+
+
+# ---------------------------------------------------------------- 开考 / 截止（2.35.0）
+def window_state(exam: Exam, now=None) -> str:
+    """closed 关着 / pending 未到开考时间 / ended 过了截止时间 / open 进行中。"""
+    if not exam.is_open:
+        return "closed"
+    now = now or clock.now()
+    if exam.open_at and now < exam.open_at:
+        return "pending"
+    if exam.close_at and now >= exam.close_at:
+        return "ended"
+    return "open"
+
+
+def _hm(t) -> str:
+    return t.strftime("%m-%d %H:%M")
+
+
+def check_window(exam: Exam, submitting: bool = False) -> None:
+    """不在开考时间里就拦下（取卷、交卷都查）。交卷在截止后宽限 CLOSE_GRACE。"""
+    st = window_state(exam)
+    if st == "closed":
+        raise HTTPException(status_code=403, detail="这场考试已经关闭")
+    if st == "pending":
+        raise HTTPException(status_code=403, detail=f"这场考试 {_hm(exam.open_at)} 开考，还没到时间")
+    if st == "ended":
+        if submitting and clock.now() < exam.close_at + CLOSE_GRACE:
+            return
+        raise HTTPException(status_code=403, detail=f"这场考试已于 {_hm(exam.close_at)} 截止")
 DRAW_KEEP = timedelta(days=14)
 
 

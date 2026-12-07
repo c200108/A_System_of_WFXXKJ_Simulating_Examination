@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { siteConfig } from '../siteConfig'
 import { api, download } from '../api'
@@ -9,6 +9,13 @@ import { loadPublicBase, studentLink } from '../publicUrl'
 import { currentUser } from '../auth'
 import ClassPicker from '../components/ClassPicker.vue'
 import { perQuestion } from '../scoreNote'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Chips from '../v2/V2Chips.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Kpi from '../v2/V2Kpi.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import { setBadge } from '../v2/store'
 
 // 管理员看得到全校的考试；老师看得到自己的 + 管理员发的（后者只读）。
 // 能不能改由后端给的 can_edit 决定，界面只是照着显示 —— 真正拦人的在后端。
@@ -34,10 +41,14 @@ const form = reactive({
   // 2.28.0：重考次数（0 = 不限）、交卷频率（rate_window 分钟内最多 rate_max 次，0 = 不限）
   max_attempts: 0,
   rate_window: 0,
-  rate_max: 0
+  rate_max: 0,
+  // 2.35.0：开考 / 截止时间（都可不填）
+  open_at: null,
+  close_at: null
 })
 
 const router = useRouter()
+const route = useRoute()
 const current = ref(null) // 正在看成绩的那场考试
 const subs = ref([])
 const stats = ref(null)
@@ -92,10 +103,76 @@ function linkOf(exam) {
   return studentLink(`/take/${exam.token}`)
 }
 
+// ---------------------------------------------------------------- v2 列表：指标、搜索、筛选（2.35.0）
+const v2stats = ref(null)
+const v2kw = ref('')
+const v2cls = ref('')
+const v2chip = ref('all')
+const STATE = {
+  open: ['进行中', 'blue'],
+  pending: ['未开始', 'orange'],
+  ended: ['已截止', ''],
+  closed: ['已关闭', '']
+}
+const stateGroup = st => (st === 'ended' ? 'closed' : st)
+const v2chips = computed(() => {
+  const n = k => exams.value.filter(e => stateGroup(e.state) === k).length
+  return [
+    { key: 'all', label: '全部' },
+    { key: 'open', label: '进行中', count: n('open') },
+    { key: 'pending', label: '未开始', count: n('pending') },
+    { key: 'closed', label: '已关闭', count: n('closed') }
+  ]
+})
+const v2classes = computed(() =>
+  [...new Set(exams.value.flatMap(e => (e.target_classes ? e.target_classes.split(',') : [])))].sort((a, b) =>
+    a.localeCompare(b, 'zh-CN', { numeric: true })
+  )
+)
+const v2rows = computed(() => {
+  const k = v2kw.value.trim().toLowerCase()
+  return exams.value.filter(
+    e =>
+      (v2chip.value === 'all' || stateGroup(e.state) === v2chip.value) &&
+      (!v2cls.value || (e.target_classes || '').split(',').includes(v2cls.value)) &&
+      (!k || e.title.toLowerCase().includes(k))
+  )
+})
+const v2todaySub = computed(() => {
+  const c = v2stats.value?.today_change
+  if (c === null || c === undefined) return `昨天 ${v2stats.value?.yesterday_subs ?? 0} 份`
+  return `${c >= 0 ? '↑' : '↓'} ${Math.abs(c)}% 较昨天`
+})
+function hm(t) {
+  if (!t) return ''
+  const s = String(t).replace('T', ' ')
+  return s.slice(5, 16)
+}
+/** 规则标签：交卷看分 / 看答案 / 提前交卷 / 可重考 */
+function ruleTags(e) {
+  const t = []
+  if (e.show_score) t.push('交卷看分')
+  if (e.show_answer) t.push('看答案')
+  if (e.early_submit) t.push('提前交卷')
+  if (e.allow_retake) t.push(e.max_attempts ? `重考 ${e.max_attempts} 次` : '可重考')
+  return t
+}
+function moreCmd(cmd, row) {
+  if (cmd === 'rename') rename(row)
+  else if (cmd === 'classes') editClasses(row)
+  else if (cmd === 'copy') copy(linkOf(row))
+  else if (cmd === 'remove') remove(row)
+}
+function v2analysis(row) {
+  if (row.submission_count) router.push({ path: '/js/scores', query: { exam: row.id } })
+}
+
 async function load() {
   loading.value = true
   try {
     exams.value = await api.exams()
+    setBadge('exams', exams.value.length)
+    if (isV2.value) api.v2ExamStats().then(r => (v2stats.value = r)).catch(() => {})
     papers.value = await api.papers()
     // 老师只能发给自己的班，所以下拉里只列自己的；管理员列全校
     myClasses.value = await api.classes(isAdmin.value ? {} : { mine: true })
@@ -106,6 +183,11 @@ async function load() {
 onMounted(async () => {
   await loadPublicBase()
   await load()
+  // 工作台「发布考试」「成绩」带过来的
+  if (route.query.publish) openPublish()
+  const sid = Number(route.query.scores)
+  const hit = sid && exams.value.find(e => e.id === sid)
+  if (hit) openScores(hit)
 })
 
 function openPublish() {
@@ -114,7 +196,8 @@ function openPublish() {
     return
   }
   Object.assign(form, {
-    paper_id: papers.value[0].id,
+    // 组卷页「发布成考试」带 ?paper= 过来，就预选那份卷子
+    paper_id: papers.value.some(p => p.id === Number(route.query.paper)) ? Number(route.query.paper) : papers.value[0].id,
     title: '',
     target_class_ids: [],
     is_open: siteConfig.exam.defaults.is_open,
@@ -124,12 +207,17 @@ function openPublish() {
     early_submit: false,
     max_attempts: 0,
     rate_window: 0,
-    rate_max: 0
+    rate_max: 0,
+    open_at: null,
+    close_at: null
   })
   publishDlg.value = true
 }
 
 async function publish() {
+  if (form.open_at && form.close_at && form.close_at <= form.open_at) {
+    return ElMessage.warning('截止时间要晚于开考时间')
+  }
   const created = await api.createExam({ ...form, title: form.title || null })
   publishDlg.value = false
   await load()
@@ -193,6 +281,10 @@ async function openScores(exam) {
   current.value = exam
   subs.value = await api.submissions(exam.id)
   stats.value = await api.examStats(exam.id)
+  if (isV2.value) {
+    await nextTick()
+    document.getElementById('exam-scores')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 
 /** 成绩分析新开一个标签页：图多，铺满整屏看 */
@@ -250,10 +342,27 @@ const byDuration = (a, b) => (a.duration_sec ?? Infinity) - (b.duration_sec ?? I
 
 // 重考次数、交卷频率（2.28.0）：发布后也能改
 const ruleDlg = ref(false)
-const rule = reactive({ exam: null, allow_retake: false, max_attempts: 0, rate_window: 0, rate_max: 0 })
+// 2.35.0：v2 列表把「交卷看分 / 看答案 / 提前交卷」开关收进这个对话框，另加开考 / 截止时间
+const rule = reactive({
+  exam: null,
+  allow_retake: false,
+  max_attempts: 0,
+  rate_window: 0,
+  rate_max: 0,
+  show_score: false,
+  show_answer: false,
+  early_submit: false,
+  open_at: null,
+  close_at: null
+})
 function openRules(exam) {
   Object.assign(rule, {
     exam,
+    show_score: exam.show_score,
+    show_answer: exam.show_answer,
+    early_submit: exam.early_submit,
+    open_at: exam.open_at ? String(exam.open_at).replace('T', ' ').slice(0, 19) : null,
+    close_at: exam.close_at ? String(exam.close_at).replace('T', ' ').slice(0, 19) : null,
     allow_retake: exam.allow_retake,
     max_attempts: exam.max_attempts || 0,
     rate_window: exam.rate_window || 0,
@@ -263,6 +372,9 @@ function openRules(exam) {
 }
 async function saveRules() {
   const { exam, ...body } = rule
+  if (body.open_at && body.close_at && body.close_at <= body.open_at) {
+    return ElMessage.warning('截止时间要晚于开考时间')
+  }
   await api.updateExam(exam.id, body)
   ruleDlg.value = false
   await load()
@@ -374,7 +486,108 @@ const hardest = computed(() => {
 </script>
 
 <template>
-  <el-card shadow="never" class="page-card">
+  <!-- ================= v2：页头按钮 + 提示条 + 指标卡 + 筛选 + 表格 ================= -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-button type="primary" @click="openPublish"><V2Icon name="plus" :size="16" />发布新考试</el-button>
+    </V2Act>
+    <V2Tip>
+      题目发给学生时不带答案，判分在服务器上做。
+      <template v-if="isAdmin">你是管理员，这里列的是全校所有老师发布的考试。</template>
+      <template v-else>这里列你自己发布的考试和管理员发布的考试（后者只能查成绩、导出）。</template>
+    </V2Tip>
+    <div class="v2-kpis">
+      <V2Kpi label="进行中" :value="v2stats?.running" unit="场" :sub="v2stats?.pending ? `${v2stats.pending} 场未到开考时间` : '没有待开考的'" />
+      <V2Kpi label="今日交卷" :value="v2stats?.today_subs" unit="份" :sub="v2todaySub"
+        :tone="v2stats?.today_change == null ? '' : v2stats.today_change >= 0 ? 'up' : 'down'" />
+      <V2Kpi label="待老师复核" :value="v2stats?.ungraded" unit="份" :sub="v2stats?.ungraded ? '操作题等你评分' : '操作题全部批完'" :tone="v2stats?.ungraded ? 'down' : ''" />
+      <V2Kpi label="全部考试" :value="v2stats?.total" unit="场" :sub="`其中 ${v2stats?.closed ?? 0} 场已关闭`" />
+    </div>
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-input v-model="v2kw" clearable placeholder="搜考试名" class="w-l">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <el-select v-model="v2cls" clearable placeholder="全部班级">
+          <el-option v-for="c in v2classes" :key="c" :label="c" :value="c" />
+        </el-select>
+        <V2Chips v-model="v2chip" :items="v2chips" />
+        <span class="grow" />
+        <span class="cnt">共<b>{{ v2rows.length }}</b>场</span>
+      </div>
+      <el-table v-loading="loading" :data="v2rows" empty-text="还没有发布过考试" class="ex2">
+        <el-table-column label="考试" min-width="200">
+          <template #default="{ row }">
+            <div class="e2t">
+              <b :title="row.title">{{ row.title }}</b>
+              <small>
+                {{ row.owner_name }} 发布<template v-if="!row.can_edit"> · 只读</template> ·
+                <a class="v2-link" @click="copy(linkOf(row))">复制学生链接</a>
+              </small>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="发放班级" min-width="110">
+          <template #default="{ row }">
+            <div class="e2t">
+              <span class="cls1" :title="row.target_classes">{{ row.target_classes ? row.target_classes.split(',').join('、') : '全部学生' }}</span>
+              <small v-if="row.can_edit"><a class="v2-link" @click="editClasses(row)">加班级</a></small>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="开放" width="170">
+          <template #default="{ row }">
+            <div class="e2open">
+              <el-switch :model-value="row.is_open" :disabled="!row.can_edit" @change="v => toggle(row, 'is_open', v)" />
+              <div class="e2t">
+                <span class="v2-st" :class="STATE[row.state]?.[1]">{{ STATE[row.state]?.[0] || row.state }}</span>
+                <small v-if="row.state === 'pending' && row.open_at">{{ hm(row.open_at) }} 开考</small>
+                <small v-else-if="row.close_at && row.state !== 'closed'">{{ hm(row.close_at) }} 截止</small>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="规则" min-width="130" class-name="wrap">
+          <template #default="{ row }">
+            <span v-for="t in ruleTags(row)" :key="t" class="v2-st green">✓ {{ t }}</span>
+            <span v-if="!ruleTags(row).length" class="v2-st">{{ ruleText(row) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="交卷" width="130">
+          <template #default="{ row }">
+            <div class="e2t">
+              <b>{{ row.student_count }} 人<template v-if="row.submission_count !== row.student_count"> / {{ row.submission_count }} 份</template></b>
+              <small>均分 {{ row.avg_score ?? '—' }}<template v-if="row.full_score && row.avg_score !== null">/{{ row.full_score }}</template>
+                <span v-if="row.ungraded_count" class="warn"> · 待阅 {{ row.ungraded_count }}</span></small>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="262" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops">
+              <a @click="openScores(row)">成绩</a>
+              <a :class="{ dis: !row.submission_count }" @click="v2analysis(row)">分析</a>
+              <a v-if="row.can_edit" :title="ruleText(row)" @click="openRules(row)">规则</a>
+              <a title="机房断网时的后路：导出来拷到学生机上，和考试客户端 exe 放一个文件夹" @click="exportDeskPack(row)">考试包</a>
+              <el-dropdown trigger="click" @command="c => moreCmd(c, row)">
+                <a class="more"><V2Icon name="more" :size="18" /></a>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="copy">复制学生链接</el-dropdown-item>
+                    <el-dropdown-item v-if="row.can_edit" command="rename">改名</el-dropdown-item>
+                    <el-dropdown-item v-if="row.can_edit" command="classes">发放班级</el-dropdown-item>
+                    <el-dropdown-item v-if="row.can_edit" command="remove" divided class="danger-item">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+  </template>
+
+  <el-card v-else shadow="never" class="page-card">
     <template #header>
       <div class="head">
         <span>考试</span>
@@ -522,14 +735,14 @@ const hardest = computed(() => {
   </el-card>
 
   <!-- 成绩 -->
-  <el-card v-if="current" shadow="never">
+  <el-card v-if="current" id="exam-scores" shadow="never" :class="{ 'v2-scores': isV2 }">
     <template #header>
       <div class="head">
         <span>{{ current.title }} — 成绩</span>
         <div>
           <el-button size="small" @click="openScores(current)">刷新</el-button>
           <el-button size="small" @click="openPaper">样卷</el-button>
-          <el-button size="small" type="success" @click="openAnalysis(current)">成绩分析</el-button>
+          <el-button size="small" type="success" @click="isV2 ? v2analysis(current) : openAnalysis(current)">成绩分析</el-button>
           <el-button size="small" type="primary" @click="exportScores">导出成绩 Excel</el-button>
         </div>
       </div>
@@ -702,6 +915,13 @@ const hardest = computed(() => {
         <el-switch v-model="form.is_open" />
         <span class="fh">关掉后学生打不开，考试当天再开</span>
       </el-form-item>
+      <el-form-item label="开考时间">
+        <el-date-picker v-model="form.open_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="不填 = 开放后随时能考" style="width: 220px" />
+      </el-form-item>
+      <el-form-item label="截止时间">
+        <el-date-picker v-model="form.close_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="不填 = 不限" style="width: 220px" />
+        <span class="fh">到点后学生看不到这场考试；截止前已开考的，截止后 5 分钟内还能交卷</span>
+      </el-form-item>
       <el-form-item label="交卷看分数">
         <el-switch v-model="form.show_score" />
         <span class="fh">关掉则只提示交卷成功，成绩由老师公布</span>
@@ -825,8 +1045,25 @@ const hardest = computed(() => {
   </el-dialog>
 
   <!-- 交卷规则：重考次数、交卷频率（2.28.0） -->
-  <el-dialog v-model="ruleDlg" :title="`交卷规则 · ${rule.exam?.title || ''}`" width="500px">
-    <el-form label-width="90px">
+  <el-dialog v-model="ruleDlg" :title="`交卷规则 · ${rule.exam?.title || ''}`" width="560px">
+    <el-form label-width="100px">
+      <el-form-item label="开考时间">
+        <el-date-picker v-model="rule.open_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="不限" style="width: 220px" />
+      </el-form-item>
+      <el-form-item label="截止时间">
+        <el-date-picker v-model="rule.close_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="不限" style="width: 220px" />
+      </el-form-item>
+      <el-form-item label="交卷看分数">
+        <el-switch v-model="rule.show_score" />
+      </el-form-item>
+      <el-form-item label="交卷看答案">
+        <el-switch v-model="rule.show_answer" />
+        <span class="fh inl">正式考试建议关</span>
+      </el-form-item>
+      <el-form-item label="允许提前交卷">
+        <el-switch v-model="rule.early_submit" />
+        <span class="fh inl">不受「时间过一半、答完一半」限制</span>
+      </el-form-item>
       <el-form-item label="允许重考">
         <el-switch v-model="rule.allow_retake" />
         <template v-if="rule.allow_retake">
@@ -957,6 +1194,55 @@ const hardest = computed(() => {
 </template>
 
 <style scoped>
+.e2t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.45;
+}
+.e2t > b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.e2t > small {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.e2t .warn {
+  color: #e6a23c;
+}
+.cls1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.e2open {
+  display: flex;
+  align-items: center;
+}
+.e2open .el-switch {
+  flex: none;
+  margin-right: 12px;
+}
+.e2open .e2t {
+  align-items: flex-start;
+}
+.ex2 .v2-st {
+  margin: 2px 6px 2px 0;
+}
+.ex2 .v2-st + .v2-st {
+  margin-left: 0;
+}
+.v2-scores {
+  margin-top: 16px;
+  border-radius: 12px;
+  scroll-margin-top: 80px;
+}
+:global(.danger-item) {
+  color: #e05252 !important;
+}
 .head {
   display: flex;
   justify-content: space-between;
@@ -1106,6 +1392,7 @@ const hardest = computed(() => {
 .fh {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+  line-height: 1.6; /* 换行时别继承表单项的 32px 行高 */
   margin-left: 10px;
 }
 .who {

@@ -1,6 +1,6 @@
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ from ..schemas import (
     UserUpdate,
 )
 from ..security import create_access_token, hash_password, verify_password
-from ..services import cloud
+from ..services import cloud, logins
 
 router = APIRouter(prefix="/api/auth", tags=["认证"])
 
@@ -105,12 +105,17 @@ def _detach_user(db: Session, user_id: int) -> None:
 
 
 @router.post("/login", response_model=TokenOut, summary="教师登录")
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == form.username))
     if not user or not verify_password(form.password, user.password_hash):
+        if user:
+            logins.record(db, "teacher", user, request, ok=False)
+            db.commit()
         raise HTTPException(status_code=400, detail="用户名或密码不正确")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="账号已停用，请联系管理员")
+    logins.record(db, "teacher", user, request)
+    db.commit()
     # 个人云盘的密码跟教师端一致的，用这次登录的明文同步过去（和存着的一样就什么都不做）
     cloud.on_password_known(db, user, form.password)
     return TokenOut(
@@ -122,6 +127,14 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
 @router.get("/me", response_model=UserOut, summary="当前登录人")
 def me(user: User = Depends(get_current_user)):
     return _user_out(user)
+
+
+@router.get("/me/logins", summary="我最近的登录记录（2.35.0）")
+def my_logins(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return [
+        {"at": r.at, "ip": r.ip, "device": logins.device_of(r.agent), "ok": r.ok}
+        for r in logins.recent(db, "teacher", user.id, 10)
+    ]
 
 
 @router.patch("/me", response_model=UserOut, summary="改自己的资料（姓名、任教年级班级、联系方式）")

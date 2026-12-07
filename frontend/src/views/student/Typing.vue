@@ -35,6 +35,7 @@ import { gameSettings } from '../../typingGame/config'
 import { typingTheme } from '../../typingThemes'
 import { createTypingFx } from '../../typingFx'
 import { currentStudent } from '../../auth'
+import { isV2 } from '../../uiLayout'
 
 const conf = ref(null)
 const mode = ref('keyboard') // keyboard | english | chinese | free
@@ -484,7 +485,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="tq" :class="{ split: splitOn }" :data-tq-theme="theme">
+  <!-- v2（2.35.0）：同一套页面和主题，外面加 tq-v2 换成平面卡片样式（v2.css 里；/dazi 不受影响） -->
+  <div class="tq" :class="{ split: splitOn, 'tq-v2': isV2 }" :data-tq-theme="theme">
     <div class="tq-wrap">
       <!-- 顶栏：模块切换 + 练习者（来自登录账号，不能改） -->
       <TqHeader :modes="MODE_TABS" :mode="mode" @switch="switchMode">
@@ -530,7 +532,7 @@ onUnmounted(() => {
       <p v-if="isFree" class="tq-note">
         自由打字<b>不限时、不计分、也不会提交成绩</b>，随便敲，敲到的键会在下面的键盘上亮起来。
       </p>
-      <p v-else class="tq-note">完成后成绩<b>自动记到你名下</b>，不用另外交，老师那边能看到。</p>
+      <p v-else class="tq-note tq-note-rec">完成后成绩<b>自动记到你名下</b>，不用另外交，老师那边能看到。</p>
 
       <!-- 实时数据 + 开始/结束 -->
       <TqStats :items="statItems" :time-frac="timeFrac">

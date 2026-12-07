@@ -82,6 +82,13 @@ def _persist(db: Session, paper: dict, user: User) -> int:
 
 def _sections_for(body: PaperGenerateIn):
     """把界面上改过的大题分值套到配置的卷面结构上。题量不在这儿，走 section_counts。"""
+    if body.custom_sections:
+        names = [(sec.name or "").strip() for sec in body.custom_sections]
+        if any(not n for n in names):
+            raise HTTPException(status_code=400, detail="大题名称不能为空")
+        if len(set(names)) != len(names):
+            raise HTTPException(status_code=400, detail="大题名称不能重复")
+        return [sec.model_copy(update={"name": n}) for sec, n in zip(body.custom_sections, names)]
     out = []
     for sec in site.paper.sections:
         score = body.section_scores.get(sec.name)
@@ -141,7 +148,7 @@ def generate(
     )
     if body.by_sections:
         paper = build_by_sections(
-            db, sections=_sections_for(body), counts=body.section_counts, **common
+            db, sections=_sections_for(body), counts={} if body.custom_sections else body.section_counts, **common
         )
     else:
         paper = build_paper(
@@ -200,10 +207,13 @@ def _preview_sections(body: PaperGenerateIn, db: Session) -> dict:
     for sec in _sections_for(body):
         want_sum = 0
         have_sum = 0
+        slots_out = []   # 2.35.0：每组要几道、题库里有几道（v2 组卷页大题卡上显示）
         for li, slot in enumerate(sec.slots):
-            want = body.section_counts.get(slot_key(sec, li))
+            want = None if body.custom_sections else body.section_counts.get(slot_key(sec, li))
             want = slot.count if want is None else max(0, int(want))
             if not want:
+                pool_n = len(slot_pool(db, slot, scopes_filter=body.scopes, require_answer=body.require_answer))
+                slots_out.append({"want": 0, "have": 0, "pool": pool_n})
                 continue
             # **和真正抽题用同一个函数。** 自己再写一遍筛选条件的话，多一个
             # 筛选维度（比如"只要拖拽题"）就会漏掉一处：预览说够，组卷说不够。
@@ -211,6 +221,7 @@ def _preview_sections(body: PaperGenerateIn, db: Session) -> dict:
                              require_answer=body.require_answer)
 
             have = min(want, len(pool))
+            slots_out.append({"want": want, "have": have, "pool": len(pool)})
             want_sum += want
             have_sum += have
             if have < want:
@@ -223,7 +234,7 @@ def _preview_sections(body: PaperGenerateIn, db: Session) -> dict:
                 tally[k] = tally.get(k, 0) + cnt
 
         sections.append(
-            {"name": sec.name, "score": sec.score, "want": want_sum, "have": have_sum}
+            {"name": sec.name, "score": sec.score, "want": want_sum, "have": have_sum, "slots": slots_out}
         )
         total += have_sum
 

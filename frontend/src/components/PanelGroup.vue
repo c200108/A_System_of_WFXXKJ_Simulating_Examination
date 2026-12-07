@@ -14,6 +14,8 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isV2 } from '../uiLayout'
+import { v2 } from '../v2/store'
 
 const props = defineProps({
   /**
@@ -62,7 +64,50 @@ function toggle(key) {
   persist()
 }
 
+// ---------------------------------------------------------------- v2 界面：标签页（2.35.0）
+// 一次只看一个功能，当前标签写在地址里（?panel=），侧栏的「打字学情」「班级」直接指过来，
+// 刷新、前进后退都停在原来的标签上。打开过的标签收起不销毁，切回来不用重新加载。
+const TAB_STORE = `tab:${props.storageKey}`
+const active = ref('')
+
+function readTab() {
+  try {
+    return localStorage.getItem(TAB_STORE) || ''
+  } catch {
+    return ''
+  }
+}
+function showTab(key) {
+  if (!props.panels.some(p => p.key === key)) key = props.defaultKey || props.panels[0]?.key || ''
+  if (!key) return
+  active.value = key
+  mounted.value.add(key)
+  mounted.value = new Set(mounted.value)
+  try {
+    localStorage.setItem(TAB_STORE, key)
+  } catch {
+    /* 写不了就算了 */
+  }
+}
+function pickTab(key) {
+  if (key === active.value) return
+  showTab(key)
+  router.replace({ path: route.path, query: { ...route.query, panel: key } })
+}
+watch(
+  () => route.query.panel,
+  q => {
+    if (isV2.value && q && q !== active.value) showTab(String(q))
+  }
+)
+
 onMounted(() => {
+  if (isV2.value) {
+    showTab(String(route.query.panel || '') || readTab() || props.defaultKey)
+    // 地址里补上当前标签，侧栏高亮、页头标题都按它走
+    if (route.query.panel !== active.value) router.replace({ path: route.path, query: { ...route.query, panel: active.value } })
+    return
+  }
   // 地址里带 ?panel=xxx 优先（老菜单地址会重定向过来，带着要打开哪个）
   const wanted = String(route.query.panel || '')
   if (wanted && props.panels.some(p => p.key === wanted)) {
@@ -101,7 +146,29 @@ function collapseAll() {
 </script>
 
 <template>
-  <div class="pg">
+  <!-- v2 界面：标签页 -->
+  <div v-if="isV2" class="pg2">
+    <div class="v2-tabs" role="tablist">
+      <button
+        v-for="p in panels"
+        :key="p.key"
+        type="button"
+        role="tab"
+        class="v2-tab"
+        :class="{ on: active === p.key }"
+        :aria-selected="active === p.key"
+        :title="p.desc || ''"
+        @click="pickTab(p.key)"
+      >
+        {{ p.v2label || p.label }}<span v-if="v2.badges[p.key] !== undefined && v2.badges[p.key] !== null" class="bd2">{{ v2.badges[p.key] }}</span><span v-else-if="p.badge" class="bd">{{ p.badge }}</span>
+      </button>
+    </div>
+    <section v-for="p in panels" v-show="active === p.key" :key="p.key" class="pg2-panel">
+      <component :is="p.component" v-if="mounted.has(p.key)" />
+    </section>
+  </div>
+
+  <div v-else class="pg">
     <div class="bar" role="tablist">
       <button
         v-for="p in panels"
@@ -149,6 +216,9 @@ function collapseAll() {
 </template>
 
 <style scoped>
+.pg2-panel {
+  min-width: 0;
+}
 .pg {
   display: flex;
   flex-direction: column;

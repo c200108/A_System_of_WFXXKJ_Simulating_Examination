@@ -8,6 +8,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import { setBadge } from '../v2/store'
 
 const MODES = [
   { value: 'chinese', label: '中文' },
@@ -45,6 +50,7 @@ async function load() {
     Object.keys(params).forEach(k => params[k] === '' && delete params[k])
     rows.value = await api.typingTexts(params)
     stats.value = await api.typingTextStats()
+    setBadge('typing-texts', Object.values(stats.value || {}).reduce((n, m) => n + Object.values(m || {}).reduce((a, b) => a + b, 0), 0))
     themes.value = await api.typingThemes()
     selected.value = []
     tableRef.value?.clearSelection()
@@ -62,6 +68,12 @@ onMounted(async () => {
   }
   await load()
 })
+
+// v2：前端分页（文本一次全取回来，几百段以内）
+const v2page = ref(1)
+const v2size = ref(20)
+const v2rows = computed(() => rows.value.slice((v2page.value - 1) * v2size.value, v2page.value * v2size.value))
+const LV_TONE = { 简单: 'green', 中等: 'orange', 困难: 'red' }
 
 /** 每档有多少段，一眼看出哪档缺文本 */
 const summary = computed(() =>
@@ -239,6 +251,121 @@ async function doImport(opt) {
 </script>
 
 <template>
+  <!-- ================= v2 ================= -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-button @click="openImport"><V2Icon name="up" :size="16" />上传 txt 批量导入</el-button>
+      <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="16" />添加一段</el-button>
+    </V2Act>
+    <V2Tip>
+      学生每次练习先在启用的主题里随机挑一个，再从该主题对应难度里随机抽几段拼成长文，不同主题不会拼在一起。每个主题每档建议至少 8 段。
+    </V2Tip>
+    <div class="v2-row tt2top">
+      <div class="v2-card">
+        <div class="v2-card-h"><h3>段落数量</h3><span class="sub">少于 10 段的档标黄</span></div>
+        <div class="v2-card-b">
+          <div v-for="m in summary" :key="m.value" class="sg2">
+            <b>{{ m.label }}</b>
+            <span v-for="c in m.counts" :key="c.d" class="v2-chip sp2" :class="{ low: c.n < 10 }">{{ c.d }}<b>{{ c.n }}</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="v2-card th2">
+        <div class="v2-card-h">
+          <h3>主题</h3><span class="sub">关掉的主题学生抽不到，文本本身不删</span>
+          <div class="r"><el-button @click="addTheme"><V2Icon name="plus" :size="16" />新增主题</el-button></div>
+        </div>
+        <div class="v2-card-b">
+          <div v-for="th in themes" :key="th.id" class="ti2" :class="{ off: !th.is_enabled }">
+            <el-switch :model-value="th.is_enabled" @change="toggleTheme(th)" />
+            <b>{{ th.name }}</b>
+            <span v-if="th.is_builtin" class="v2-st">内置</span>
+            <span class="grow" />
+            <span class="cnt">{{ themeCounts(th) }}</span>
+            <span class="v2-ops">
+              <a @click="query.theme_id = th.id; load()">查看</a>
+              <a @click="renameTheme(th)">改名</a>
+              <a v-if="!th.is_builtin" class="danger" @click="removeTheme(th)">删除</a>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-select v-model="query.mode" style="width: 110px" @change="v2page = 1; load()">
+          <el-option v-for="m in MODES" :key="m.value" :label="m.label" :value="m.value" />
+        </el-select>
+        <el-select v-model="query.difficulty" placeholder="全部难度" clearable style="width: 130px" @change="v2page = 1; load()">
+          <el-option v-for="d in difficulties" :key="d" :label="d" :value="d" />
+        </el-select>
+        <el-select v-model="query.theme_id" placeholder="全部主题" clearable style="width: 150px" @change="v2page = 1; load()">
+          <el-option v-for="th in themes" :key="th.id" :label="th.name" :value="th.id" />
+        </el-select>
+        <el-input v-model="query.keyword" placeholder="搜内容，回车查询" clearable style="width: 220px" @keyup.enter="v2page = 1; load()" @clear="load">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <span class="grow" />
+        <span class="cnt">共<b>{{ rows.length }}</b>段</span>
+      </div>
+      <div v-if="selected.length" class="v2-batch">
+        <b>已选 {{ selected.length }} 段</b>
+        <el-button size="small" @click="selectAll">全选当前 {{ rows.length }} 段</el-button>
+        <el-button size="small" @click="bulk('enable')">启用</el-button>
+        <el-button size="small" @click="bulk('disable')">停用</el-button>
+        <el-select v-model="bulkTheme" size="small" placeholder="改到主题…" style="width: 130px; margin-right: 6px">
+          <el-option v-for="th in themes" :key="th.id" :label="th.name" :value="th.id" />
+        </el-select>
+        <el-button size="small" @click="bulk('theme')">改主题</el-button>
+        <el-button size="small" type="danger" @click="bulk('delete')">删除</el-button>
+        <span class="grow" />
+        <a @click="clearSelection">取消选择</a>
+      </div>
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="v2rows"
+        row-key="id"
+        empty-text="这个筛选条件下还没有文本"
+        @selection-change="selected = $event"
+      >
+        <el-table-column type="selection" width="46" reserve-selection />
+        <el-table-column label="难度" width="86">
+          <template #default="{ row }"><span class="v2-st" :class="LV_TONE[row.difficulty]">{{ row.difficulty }}</span></template>
+        </el-table-column>
+        <el-table-column label="主题" width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ themeName(row.theme_id) }}</template>
+        </el-table-column>
+        <el-table-column prop="content" label="内容" min-width="320" show-overflow-tooltip />
+        <el-table-column label="字数" width="70" align="right">
+          <template #default="{ row }">{{ row.content.length }}</template>
+        </el-table-column>
+        <el-table-column prop="source" label="来源" width="80" />
+        <el-table-column label="启用" width="76">
+          <template #default="{ row }"><el-switch :model-value="row.is_active" @change="toggleActive(row)" /></template>
+        </el-table-column>
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops"><a @click="openEdit(row)">编辑</a><a class="danger" @click="remove(row)">删除</a></span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="v2-pager">
+        <span>共 {{ rows.length }} 条 · 每页 {{ v2size }} 条</span>
+        <el-pagination
+          v-model:current-page="v2page"
+          v-model:page-size="v2size"
+          background
+          layout="sizes, prev, pager, next"
+          :total="rows.length"
+          :page-sizes="[20, 50, 100]"
+        />
+      </div>
+    </div>
+  </template>
+
+  <template v-else>
   <el-card shadow="never" class="page-card">
     <template #header>
       <div class="head">
@@ -356,6 +483,7 @@ async function doImport(opt) {
       </el-table-column>
     </el-table>
   </el-card>
+  </template>
 
   <!-- 增改 -->
   <el-dialog v-model="dialog" :title="editing ? '编辑文本' : '添加文本'" width="620px">
@@ -431,6 +559,47 @@ async function doImport(opt) {
 </template>
 
 <style scoped>
+.tt2top > .v2-card:first-child {
+  flex: 0.8 1 0;
+}
+.sg2 {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  white-space: nowrap;
+}
+.sg2 > b {
+  width: 46px;
+  font-size: 16px;
+}
+.sp2 {
+  cursor: default;
+}
+.sp2.low {
+  background: #fdf1e1;
+  color: #d98a1c;
+}
+.ti2 {
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  white-space: nowrap;
+}
+.ti2 > b {
+  margin: 0 10px;
+  font-size: 16px;
+}
+.ti2.off > b {
+  color: var(--el-text-color-secondary);
+}
+.ti2 .grow {
+  flex: 1;
+}
+.ti2 .cnt {
+  margin-right: 14px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+}
 .head {
   display: flex;
   justify-content: space-between;

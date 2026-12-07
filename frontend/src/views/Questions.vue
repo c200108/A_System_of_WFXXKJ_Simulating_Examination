@@ -1,9 +1,14 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, download } from '../api'
 import { ArrowDown } from '@element-plus/icons-vue'
 import ClampText from '../components/ClampText.vue'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Kpi from '../v2/V2Kpi.vue'
+import { setBadge } from '../v2/store'
 
 const loading = ref(false)
 const rows = ref([])
@@ -135,6 +140,7 @@ async function load() {
     total.value = res.total
     stats.value = await api.stats()
     sources.value = stats.value.sources
+    setBadge('bank', stats.value.total)
   } finally {
     loading.value = false
   }
@@ -163,6 +169,22 @@ onMounted(async () => {
 function search() {
   query.page = 1
   load()
+}
+
+// v2：筛选一改就查（经典版仍点「查询」）
+let v2timer = null
+watch(
+  () => [query.type, query.scope, query.source, query.difficulty, query.has_answer, query.status, onlyPinned.value],
+  () => {
+    if (!isV2.value) return
+    clearTimeout(v2timer)
+    v2timer = setTimeout(search, 50)
+  }
+)
+const v2n = t => stats.value?.by_type?.[t] || 0
+/** 难度分布胶囊：点一下按这个难度筛，再点取消 */
+function pickLevel(v) {
+  query.difficulty = query.difficulty === v ? '' : v
 }
 
 function openCreate() {
@@ -250,6 +272,168 @@ async function uploadImage(options) {
 </script>
 
 <template>
+  <!-- ================= v2 ================= -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-dropdown @command="exportBank">
+        <el-button><V2Icon name="down" :size="16" />导出 Excel</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="all">导出完整题库</el-dropdown-item>
+            <el-dropdown-item command="custom">导出我补充的题（来源=自定义）</el-dropdown-item>
+            <el-dropdown-item command="filtered" divided>按当前筛选条件导出</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="16" />新增题目</el-button>
+    </V2Act>
+
+    <div v-if="stats" class="v2-kpis">
+      <V2Kpi label="题目总数" :value="stats.total" unit="道" :sub="`带图 ${stats.with_image} 道` + (stats.disabled ? ` · 已停用 ${stats.disabled}` : '')" />
+      <V2Kpi label="选择题" :value="v2n('选择题')" unit="道" sub="含多选题" />
+      <V2Kpi label="判断 / 填空" :value="`${v2n('判断题')} / ${v2n('填空题')}`" unit="道" />
+      <V2Kpi label="操作题" :value="v2n('操作题')" unit="道" :sub="`仿真环境 ${sims.length} 个`" />
+      <V2Kpi label="必出题" :value="stats.pinned" unit="道" sub="组卷时优先抽" />
+    </div>
+
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-input v-model="query.keyword" placeholder="搜题干关键字" clearable style="width: 200px" @keyup.enter="search" @clear="search">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <el-select v-model="query.type" placeholder="全部题型" clearable style="width: 112px">
+          <el-option v-for="t in types" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-select v-model="query.scope" placeholder="全部知识范围" clearable style="width: 168px">
+          <el-option v-for="s in scopes" :key="s" :label="s" :value="s" />
+        </el-select>
+        <el-select v-model="query.source" placeholder="全部来源" clearable style="width: 112px">
+          <el-option v-for="s in sources" :key="s" :label="s" :value="s" />
+        </el-select>
+        <el-select v-model="query.has_answer" placeholder="有无答案" clearable style="width: 108px">
+          <el-option label="有答案" :value="true" />
+          <el-option label="无答案" :value="false" />
+        </el-select>
+        <el-select v-model="query.status" placeholder="在用 / 停用" clearable style="width: 116px">
+          <el-option label="在用的" value="active" />
+          <el-option label="已停用" value="disabled" />
+        </el-select>
+        <span class="grow" />
+        <el-checkbox v-model="onlyPinned">只看必出</el-checkbox>
+      </div>
+      <div v-if="stats?.by_difficulty" class="q2lv">
+        <span class="t">难度分布</span>
+        <button
+          v-for="l in LEVELS"
+          :key="l.value"
+          type="button"
+          class="v2-chip sm"
+          :class="{ on: query.difficulty === l.value }"
+          :title="l.text"
+          @click="pickLevel(l.value)"
+        >{{ l.value }} 级<b>{{ stats.by_difficulty[l.value] || 0 }}</b></button>
+        <span class="grow" />
+        <span class="t">组卷时按难度给每道题分配分值</span>
+      </div>
+
+      <div v-if="picked.length" class="v2-batch">
+        <b>已选 {{ picked.length }} 道</b>
+        <el-button size="small" @click="bulk('disable')">停用</el-button>
+        <el-button size="small" @click="bulk('enable')">启用</el-button>
+        <el-button size="small" @click="bulk('pin')">设为必出</el-button>
+        <el-button size="small" @click="bulk('unpin')">取消必出</el-button>
+        <el-select v-model="bulkScope" size="small" placeholder="改成知识范围…" style="width: 180px; margin-right: 6px">
+          <el-option v-for="s in scopes" :key="s" :label="s" :value="s" />
+        </el-select>
+        <el-button size="small" :disabled="!bulkScope" @click="bulk('scope', bulkScope)">改范围</el-button>
+        <el-select v-model="bulkLevel" size="small" placeholder="改成难度…" style="width: 110px; margin-right: 6px">
+          <el-option v-for="l in LEVELS" :key="l.value" :label="l.text" :value="l.value" />
+        </el-select>
+        <el-button size="small" :disabled="!bulkLevel" @click="bulk('difficulty', bulkLevel)">改难度</el-button>
+        <el-button size="small" type="danger" @click="bulk('delete')">删除</el-button>
+        <span class="grow" />
+        <a @click="table?.clearSelection()">取消选择</a>
+      </div>
+
+      <el-table
+        ref="table"
+        v-loading="loading"
+        :data="rows"
+        row-key="id"
+        :row-class-name="rowClass"
+        @selection-change="picked = $event"
+      >
+        <el-table-column type="selection" width="46" reserve-selection />
+        <el-table-column label="编号" width="88">
+          <template #default="{ row }"><span class="muted">{{ row.code }}</span></template>
+        </el-table-column>
+        <el-table-column label="题型" width="128">
+          <template #default="{ row }">
+            <span class="v2-st" :class="{ 选择题: 'blue', 判断题: 'green', 填空题: 'purple', 操作题: 'orange' }[row.type]">{{ row.type }}</span>
+            <span v-if="isMulti(row)" class="v2-st">多选</span>
+            <span v-if="row.is_disabled" class="v2-st">已停用</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="题干" min-width="260">
+          <template #default="{ row }">
+            <el-tooltip placement="top-start" :show-after="400" popper-class="q2tip">
+              <template #content>
+                <div>{{ row.stem }}</div>
+                <div v-if="row.options?.length" class="q2opts">
+                  <span v-for="o in row.options" :key="o.label">{{ o.label }}. {{ o.content }}</span>
+                </div>
+              </template>
+              <span class="q2stem">{{ row.stem }}</span>
+            </el-tooltip>
+            <el-image v-if="row.image_url" :src="row.image_url" :preview-src-list="[row.image_url]" preview-teleported class="q2img" />
+            <span v-if="row.sim_task" class="v2-st green q2sim">{{ SIM_KINDS[row.sim_task.kind] || row.sim_task.kind }}自动判分</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="答案" width="90">
+          <template #default="{ row }">
+            <b v-if="(row.answer || '').trim()" class="q2ans" :title="row.answer">{{ row.answer }}</b>
+            <span v-else class="no-ans">无答案</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="知识范围" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.scope }}</template>
+        </el-table-column>
+        <el-table-column prop="difficulty" label="难度" width="100" sortable>
+          <template #default="{ row }">
+            <span class="q2dots" :title="`难度 ${row.difficulty}`"><i v-for="n in 5" :key="n" :class="{ on: n <= row.difficulty }" /></span>
+          </template>
+        </el-table-column>
+        <el-table-column label="必出" width="76">
+          <template #default="{ row }">
+            <el-switch :model-value="row.is_pinned" @change="togglePin(row)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops">
+              <a @click="openEdit(row)">编辑</a>
+              <a class="danger" @click="remove(row)">删除</a>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="v2-pager">
+        <span>共 {{ total }} 条 · 每页 {{ query.page_size }} 条</span>
+        <el-pagination
+          background
+          layout="sizes, prev, pager, next"
+          :total="total"
+          v-model:current-page="query.page"
+          v-model:page-size="query.page_size"
+          :page-sizes="[20, 50, 100]"
+          @current-change="load"
+          @size-change="search"
+        />
+      </div>
+    </div>
+  </template>
+
+  <template v-else>
   <el-card class="page-card" shadow="never">
     <div class="bar">
       <el-input v-model="query.keyword" placeholder="搜题干关键字" clearable style="width: 210px" @keyup.enter="search" />
@@ -403,6 +587,7 @@ async function uploadImage(options) {
       @size-change="search"
     />
   </el-card>
+  </template>
 
   <el-dialog v-model="dialog.visible" :title="dialog.editing ? '编辑题目' : '新增题目'" width="640px">
     <el-form label-width="90px">
@@ -489,6 +674,76 @@ async function uploadImage(options) {
 </template>
 
 <style scoped>
+.muted {
+  color: var(--el-text-color-secondary);
+}
+.q2lv {
+  display: flex;
+  align-items: center;
+  padding: 10px 20px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.q2lv .t {
+  margin-right: 12px;
+}
+.q2lv .t:last-child {
+  margin-right: 0;
+}
+.q2lv .grow {
+  flex: 1;
+}
+.v2-chip.sm {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--el-border-color);
+  background: var(--el-bg-color);
+  font-size: 13.5px;
+}
+.v2-chip.sm.on {
+  border-color: #141a24;
+  background: #141a24;
+}
+.q2stem {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.q2img {
+  width: 28px;
+  height: 22px;
+  margin-left: 6px;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.q2sim {
+  margin-left: 6px;
+}
+.q2ans {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.q2dots i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  border-radius: 2px;
+  background: var(--el-border-color);
+}
+.q2dots i.on {
+  background: #f0901c;
+}
+.q2opts span {
+  display: block;
+}
 .bar {
   display: flex;
   flex-wrap: wrap;    /* 筛选项多了，窄屏换行，别把下拉框挤成「全部…」 */

@@ -3,11 +3,13 @@
  * 「数据备份与系统更新」里的「界面主题」（2.22.0）：选一套配色、一档字号，全站所有人都换。
  * 2.30.0 加「全站字体」：中文、英文分开选，英文默认 Times New Roman。
  * 点卡片先在自己这里预览，点「应用到全站」才存到服务器；不存就刷新回原样。
+ * 2.35.0 加「界面版本」：经典版 / v2 新版，点了直接存，当场切换，服务不用重启。
  */
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { siteConfig } from '../siteConfig'
+import { localLayout, setLocalLayout, siteLayout } from '../uiLayout'
 import { EN_DEFAULT, EN_FONTS, FONTS, THEMES, ZH_DEFAULT, ZH_FONTS, applyTheme, fontStack, loadFontCss } from '../theme'
 
 const cur = () => ({
@@ -66,6 +68,26 @@ async function save() {
   }
 }
 
+// ---------------------------------------------------------------- 界面版本（2.35.0）
+const LAYOUTS = [
+  { id: 'v1', name: '经典版', desc: '顶栏横排菜单，功能按钮条展开面板（原来的样子）' },
+  { id: 'v2', name: '新版 v2', desc: '左侧分组导航可收起、顶栏吸顶、页头标题、标签页切换，字号大一号' }
+]
+const savingLayout = ref(false)
+async function saveLayout(id) {
+  if (id === siteLayout.value || savingLayout.value) return
+  savingLayout.value = true
+  try {
+    const c = cur()
+    // 只改界面版本：主题、字体按服务器上已存的值原样传回去，没点「应用到全站」的预览不会被顺手存掉
+    siteConfig.ui = await api.uiSave({ theme: c.theme, font: c.font, font_zh: c.zh, font_en: c.en, layout: id })
+    applyTheme(c.theme, c.font, c.zh, c.en)
+    ElMessage.success(`全站已改成${id === 'v2' ? '新版 v2' : '经典版'}界面，其他人刷新页面就换`)
+  } finally {
+    savingLayout.value = false
+  }
+}
+
 /** 卡片上的小样：主色、底色、文字色、圆角 */
 const swatch = t => ({
   '--p': t.primary || '#409eff',
@@ -79,6 +101,39 @@ const swatch = t => ({
 <template>
   <section class="tp">
     <div class="thead">
+      <b>🧭 界面版本</b>
+      <span class="muted">全站默认用哪一版。两版功能、数据完全一样，只换外观和摆放；点一下立刻生效，不用重启服务。
+        /dazi 打字页两版都不变。</span>
+    </div>
+    <div class="lgrid">
+      <button
+        v-for="l in LAYOUTS"
+        :key="l.id"
+        type="button"
+        class="lcard"
+        :class="{ on: siteLayout === l.id }"
+        :disabled="savingLayout"
+        @click="saveLayout(l.id)"
+      >
+        <div class="lmock" :class="l.id">
+          <i class="lm-top" /><i class="lm-side" /><i class="lm-body" />
+        </div>
+        <div>
+          <div class="name">
+            {{ l.name }}
+            <span v-if="l.id === 'v1'" class="def">默认</span>
+            <span v-if="siteLayout === l.id" class="cur">在用</span>
+          </div>
+          <div class="desc">{{ l.desc }}</div>
+        </div>
+      </button>
+    </div>
+    <p v-if="localLayout && localLayout !== siteLayout" class="lnote">
+      这台电脑自己选了{{ localLayout === 'v2' ? '新版 v2' : '经典版' }}（右上角菜单里切的），不跟全站。
+      <el-button link type="primary" @click="setLocalLayout('')">改回跟随全站</el-button>
+    </p>
+
+    <div class="thead tgap">
       <b>🎨 界面主题</b>
       <span class="muted">全站共用一套：学生平台、教师后台、手机 APP 内嵌页都跟着换。点一下先在你这里预览。</span>
     </div>
@@ -184,6 +239,87 @@ const swatch = t => ({
   align-items: baseline;
   gap: 6px 12px;
   margin-bottom: 12px;
+}
+.tgap {
+  margin-top: 18px;
+}
+.lgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-gap: 10px;
+}
+.lcard {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border: 2px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.lcard:hover,
+.lcard.on {
+  border-color: var(--el-color-primary);
+}
+.lcard.on {
+  box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
+}
+.lmock {
+  position: relative;
+  width: 84px;
+  height: 56px;
+  flex: none;
+  margin-right: 12px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  overflow: hidden;
+}
+.lmock i {
+  position: absolute;
+  display: block;
+}
+.lm-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10px;
+  background: var(--el-color-primary-light-5);
+}
+.lm-side {
+  display: none !important;
+}
+.lm-body {
+  left: 10px;
+  right: 10px;
+  top: 18px;
+  bottom: 8px;
+  border-radius: 3px;
+  background: var(--el-bg-color);
+}
+.lmock.v2 .lm-side {
+  display: block !important;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  background: var(--el-color-primary-light-7);
+}
+.lmock.v2 .lm-top {
+  left: 20px;
+  background: var(--el-bg-color);
+  border-bottom: 1px solid var(--el-border-color);
+}
+.lmock.v2 .lm-body {
+  left: 26px;
+  right: 6px;
+}
+.lnote {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 .muted {
   font-size: 12px;

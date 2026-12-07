@@ -9,6 +9,9 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { currentUser } from '../auth'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
 
 const versions = ref([])
 const types = ref([])
@@ -95,6 +98,22 @@ const toggle = key => {
 }
 const isOpen = key => open.value.has(key)
 
+// ---------- v2（2.35.0）：上方产品线卡片切换，右侧版本目录 ----------
+const v2track = ref('')
+// 服务端与网页排第一（大多数人来看的是它），其余按版本号从大到小
+const v2tracks = computed(() => [...tracks.value].sort((a, b) => (a.key === '2' ? -1 : b.key === '2' ? 1 : 0)))
+const v2cur = computed(() => v2tracks.value.find(t => t.key === v2track.value) || v2tracks.value[0])
+const v2at = ref('')
+function v2go(v) {
+  v2at.value = v.version
+  document.getElementById('cl-' + v.version)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+function v2pick(t) {
+  v2track.value = t.key
+  v2at.value = t.items[0]?.version || ''
+  window.scrollTo({ top: 0 })
+}
+
 async function load() {
   loading.value = true
   try {
@@ -136,7 +155,76 @@ async function removeItem(item) {
 </script>
 
 <template>
-  <div class="page" v-loading="loading">
+  <!-- ============ v2（2.35.0）============ -->
+  <div v-if="isV2" v-loading="loading" class="cl2">
+    <V2Act v-if="isTeacher">
+      <el-button type="primary" @click="openAdd"><V2Icon name="plus" :size="15" />添加记录</el-button>
+    </V2Act>
+    <div class="cl2-tracks">
+      <button
+        v-for="t in v2tracks"
+        :key="t.key"
+        type="button"
+        class="cl2-tk"
+        :class="{ on: v2cur && v2cur.key === t.key }"
+        :style="{ '--track': t.color }"
+        :title="t.hint"
+        @click="v2pick(t)"
+      >
+        <span class="tt"><i class="dot" />{{ t.title }}<small>{{ t.key }}.x</small></span>
+        <span class="sub">{{ t.items.length }} 个版本 · 最新 {{ t.items[0].version }}</span>
+      </button>
+    </div>
+    <el-empty v-if="!versions.length && !loading" description="还没有更新记录" />
+    <div v-if="v2cur" class="cl2-body">
+      <div class="v2-card cl2-main">
+        <p class="cl2-note">
+          {{ v2cur.hint || v2cur.title }}。遵循
+          <a href="https://keepachangelog.com/zh-CN/1.1.0/" target="_blank" rel="noopener">Keep a Changelog</a>
+          规范与语义化版本。
+        </p>
+        <section v-for="(v, vi) in v2cur.items" :id="'cl-' + v.version" :key="v.version" class="cl2-ver">
+          <div class="rail">
+            <span class="dt" :class="{ latest: vi === 0 }" />
+            <span v-if="vi < v2cur.items.length - 1" class="ln" />
+          </div>
+          <div class="bd">
+            <div class="vh">
+              <h2>{{ v.version }}</h2>
+              <span v-if="vi === 0" class="v2-st blue">最新</span>
+              <time>{{ v.released_on }}</time>
+            </div>
+            <div v-for="g in v.groups" :key="g.type" class="grp">
+              <span class="gt" :style="{ color: styleOf(g.type).color, background: styleOf(g.type).bg }">
+                {{ g.label }}<small>{{ g.type }}</small>
+              </span>
+              <ul>
+                <li v-for="it in g.items" :key="it.id">
+                  <span>{{ it.content }}</span>
+                  <a v-if="isTeacher" class="del" @click="removeItem(it)">删除</a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+      <aside class="v2-card cl2-idx">
+        <div class="v2-card-h"><h3>版本</h3><span class="sub">共 {{ v2cur.items.length }} 个</span></div>
+        <div class="list">
+          <a
+            v-for="v in v2cur.items"
+            :key="v.version"
+            :class="{ on: (v2at || v2cur.items[0].version) === v.version }"
+            @click="v2go(v)"
+          >
+            <span>{{ v.version }}</span><small>{{ String(v.released_on).slice(5) }}</small>
+          </a>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div v-else class="page" v-loading="loading">
     <header class="hd">
       <div>
         <h1>更新日志</h1>
@@ -197,43 +285,83 @@ async function removeItem(item) {
       </section>
     </div>
 
-    <el-dialog v-model="dialog" title="添加更新记录" width="560px">
-      <el-form label-width="90px">
-        <el-form-item label="版本号">
-          <el-input v-model="form.version" placeholder="如 1.4.1" style="width: 180px" />
-          <span class="hint">语义化版本：功能变更升次版本号，只修 bug 升修订号</span>
-        </el-form-item>
-        <el-form-item label="发布日期">
-          <el-input v-model="form.released_on" type="date" style="width: 180px" />
-        </el-form-item>
-        <el-form-item label="变动类型">
-          <el-select v-model="form.change_type" style="width: 200px">
-            <el-option
-              v-for="t in types"
-              :key="t.value"
-              :label="`${t.label}  ${t.value}`"
-              :value="t.value"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="内容">
-          <el-input
-            v-model="form.content"
-            type="textarea"
-            :rows="3"
-            placeholder="说清楚改了什么、对使用者意味着什么，而不是罗列改了哪个文件"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialog = false">取消</el-button>
-        <el-button type="primary" @click="submit">添加</el-button>
-      </template>
-    </el-dialog>
   </div>
+
+  <el-dialog v-model="dialog" title="添加更新记录" width="560px">
+    <el-form label-width="90px">
+      <el-form-item label="版本号">
+        <el-input v-model="form.version" placeholder="如 1.4.1" style="width: 180px" />
+        <span class="hint">语义化版本：功能变更升次版本号，只修 bug 升修订号</span>
+      </el-form-item>
+      <el-form-item label="发布日期">
+        <el-input v-model="form.released_on" type="date" style="width: 180px" />
+      </el-form-item>
+      <el-form-item label="变动类型">
+        <el-select v-model="form.change_type" style="width: 200px">
+          <el-option
+            v-for="t in types"
+            :key="t.value"
+            :label="`${t.label}  ${t.value}`"
+            :value="t.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="内容">
+        <el-input
+          v-model="form.content"
+          type="textarea"
+          :rows="3"
+          placeholder="说清楚改了什么、对使用者意味着什么，而不是罗列改了哪个文件"
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="dialog = false">取消</el-button>
+      <el-button type="primary" @click="submit">添加</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
+.cl2-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-gap: 12px; margin-bottom: 16px; }
+.cl2-tk { display: block; text-align: left; padding: 14px 16px; border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px; background: var(--el-bg-color); cursor: pointer; font: inherit; white-space: nowrap; overflow: hidden; }
+.cl2-tk:hover { border-color: var(--el-color-primary-light-5); }
+.cl2-tk.on { border: 2px solid var(--el-color-primary); padding: 13px 15px; }
+.cl2-tk .tt { display: flex; align-items: center; font-size: 16px; font-weight: 700; color: var(--el-color-primary); }
+.cl2-tk .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--track); margin-right: 8px; }
+.cl2-tk small { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--el-text-color-secondary); }
+.cl2-tk .sub { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); }
+.cl2-body { display: flex; align-items: flex-start; }
+.cl2-main { flex: 1; min-width: 0; margin: 0; padding: 18px 24px 8px; }
+.cl2-note { margin: 0 0 18px; font-size: 13px; color: var(--el-text-color-secondary); }
+.cl2-ver { display: flex; scroll-margin-top: 80px; }
+.cl2-ver .rail { position: relative; flex: none; width: 24px; }
+.cl2-ver .dt { position: absolute; left: 3px; top: 9px; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid #c8ccd4; background: #fff; }
+.cl2-ver .dt.latest { border-color: var(--el-color-primary); background: var(--el-color-primary);
+  box-shadow: 0 0 0 4px var(--el-color-primary-light-8); }
+.cl2-ver .ln { position: absolute; left: 8px; top: 26px; bottom: -6px; width: 1px; background: #e4e7ec; }
+.cl2-ver .bd { flex: 1; min-width: 0; padding: 0 0 26px 8px; }
+.cl2-ver .vh { display: flex; align-items: center; }
+.cl2-ver .vh > * + * { margin-left: 12px; }
+.cl2-ver h2 { margin: 0; font-size: 22px; font-family: Inter, var(--el-font-family); }
+.cl2-ver time { font-size: 13px; color: var(--el-text-color-secondary); }
+.cl2-ver .grp { margin-top: 12px; }
+.cl2-ver .gt { display: inline-block; padding: 0 8px; height: 24px; line-height: 24px; border-radius: 4px; font-size: 13px; }
+.cl2-ver .gt small { margin-left: 6px; opacity: 0.8; }
+.cl2-ver ul { margin: 8px 0 0; padding-left: 18px; }
+.cl2-ver li { font-size: 15px; line-height: 1.75; color: var(--el-text-color-regular); }
+.cl2-ver li .del { margin-left: 8px; font-size: 12px; color: var(--el-color-danger); cursor: pointer; visibility: hidden; }
+.cl2-ver li:hover .del { visibility: visible; }
+.cl2-idx { flex: none; width: 220px; margin: 0 0 0 16px; position: sticky; top: 80px; padding: 0; overflow: hidden; }
+.cl2-idx .list { max-height: calc(100vh - 220px); overflow-y: auto; padding: 6px 0; }
+.cl2-idx .list a { display: flex; justify-content: space-between; padding: 0 18px; height: 36px; line-height: 36px;
+  font-size: 15px; color: var(--el-text-color-regular); cursor: pointer; }
+.cl2-idx .list a:hover { background: #f6f7f9; }
+.cl2-idx .list a.on { background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: 600; }
+.cl2-idx .list small { font-size: 12px; color: var(--el-text-color-secondary); }
+
 .page {
   max-width: 860px;
   margin: 0 auto;

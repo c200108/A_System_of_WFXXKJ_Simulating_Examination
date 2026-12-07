@@ -158,6 +158,15 @@ export function safeName(name) {
 }
 
 export const api = {
+  // ---- v2 界面（2.35.0）：工作台、全局搜索、消息提醒、指标卡（routers/v2.py）
+  v2Dashboard: () => http.get('/v2/dashboard'),
+  v2ExamStats: () => http.get('/v2/exam-stats'),
+  v2Search: q => http.get('/v2/search', { params: { q }, silent: true }),
+  v2Notices: () => http.get('/v2/notices', { silent: true }),
+  v2ClassOnline: () => http.get('/v2/class-online', { silent: true }),
+  v2TypingCompare: () => http.get('/v2/typing-compare'),
+  v2StudentStats: () => http.get('/v2/student-stats'),
+  myLogins: () => http.get('/auth/me/logins'),
   // ---- 系统管理员：数据备份、一键更新（routers/system.py）
   systemStatus: () => http.get('/system/status'),
   systemJob: id => http.get(`/system/jobs/${id}`, { silent: true, timeout: 10000 }),
@@ -439,7 +448,7 @@ export const api = {
   studentCreate: data => http.post('/students', data),
   studentBatch: data => http.post('/students/batch', data),
   studentUpdate: (id, data) => http.patch(`/students/${id}`, data),
-  studentBulk: (ids, action) => http.post('/students/bulk', { ids, action }),
+  studentBulk: (ids, action, extra = {}) => http.post('/students/bulk', { ids, action, ...extra }),
   studentTemplate: () => http.get('/students/template.xlsx', { responseType: 'blob' }),
   studentExport: params =>
     http.get('/students/export.xlsx', { params, responseType: 'blob' }),

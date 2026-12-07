@@ -12,6 +12,11 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, download } from '../api'
 import { hostChoices, loadPublicBase, needPublicBase, pickHost, studentLink } from '../publicUrl'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Kpi from '../v2/V2Kpi.vue'
+import V2Tip from '../v2/V2Tip.vue'
 
 const router = useRouter()
 const rows = ref([])
@@ -53,9 +58,22 @@ async function load() {
     loading.value = false
   }
 }
+const cmp = ref(null)   // v2 指标卡：本周 / 上周、最快、中英文速度
 async function loadSide() {
   stats.value = await api.typingStats()
   classes.value = await api.typingClasses()
+  if (isV2.value) cmp.value = await api.v2TypingCompare().catch(() => null)
+}
+const weekSub = computed(() => {
+  const c = cmp.value?.week_change
+  if (c === null || c === undefined) return `上周 ${cmp.value?.last_week ?? 0} 次`
+  return `${c >= 0 ? '↑' : '↓'} ${Math.abs(c)}% 较上周`
+})
+const moduleText = computed(() =>
+  Object.entries(stats.value?.by_module || {}).map(([m, n]) => `${m} ${n} 次`).join(' · ')
+)
+function moreCmd(cmd) {
+  if (cmd === 'clear') removeFiltered()
 }
 function search() {
   query.page = 1
@@ -153,6 +171,138 @@ const when = t => String(t || '').replace('T', ' ').slice(0, 16)
 </script>
 
 <template>
+  <!-- ================= v2 ================= -->
+  <template v-if="isV2">
+    <V2Act>
+      <el-button @click="refresh"><V2Icon name="refresh" :size="16" />刷新</el-button>
+      <el-button @click="exportXlsx"><V2Icon name="down" :size="16" />导出 Excel</el-button>
+      <el-button type="primary" @click="openAnalysis"><V2Icon name="chart" :size="16" />学情分析</el-button>
+    </V2Act>
+    <V2Tip :link="studentUrl ? '复制链接' : ''" @link="copyUrl">
+      学生打开 <b>{{ studentUrl || '（正在获取地址…）' }}</b> 即可练习，班级和姓名要和学生名单一致，成绩自动进入这里。
+      <template v-if="choices.length > 1" #right>
+        <el-select :model-value="studentUrl.replace(/\/dazi$/, '')" size="small" style="width: 200px; margin-left: 12px" @change="choose">
+          <el-option v-for="c in choices" :key="c" :label="c" :value="c" />
+        </el-select>
+      </template>
+    </V2Tip>
+    <V2Tip v-if="noAddress" tone="warn">
+      你是在服务器本机用 localhost 打开的，学生访问不了这个地址。请在服务器 .env 里填 PUBLIC_BASE_URL，或用学生能访问的地址打开后台。
+    </V2Tip>
+    <div v-if="stats" class="v2-kpis">
+      <V2Kpi label="本周练习" :value="cmp?.week ?? '—'" unit="次" :sub="weekSub"
+        :tone="cmp?.week_change == null ? '' : cmp.week_change >= 0 ? 'up' : 'down'" />
+      <V2Kpi label="平均速度" :value="stats.avg_speed" unit="字/分"
+        :sub="`中文 ${cmp?.zh_speed ?? '—'} · 英文 ${cmp?.en_speed ?? '—'}`" />
+      <V2Kpi label="平均正确率" :value="stats.avg_accuracy" unit="%" :title="moduleText"
+        :sub="`累计 ${stats.total} 人次 · ${stats.students} 人 · 平均用时 ${fmt(stats.avg_duration || 0)}`" />
+      <V2Kpi label="最快" :value="cmp?.fastest?.speed ?? '—'" :unit="cmp?.fastest ? '字/分' : ''"
+        :sub="cmp?.fastest ? `${cmp.fastest.name} · ${cmp.fastest.class || '未填班级'}` : '还没有成绩'" />
+    </div>
+    <div class="v2-card">
+      <div class="v2-bar">
+        <el-select v-model="query.student_class" placeholder="全部班级" clearable filterable style="width: 124px" @change="search">
+          <el-option v-for="c in classes" :key="c" :label="c" :value="c" />
+        </el-select>
+        <el-select v-model="query.module" placeholder="全部模块" clearable style="width: 104px" @change="search">
+          <el-option v-for="m in ['中文', '英文', '键盘']" :key="m" :label="m" :value="m" />
+        </el-select>
+        <el-select v-model="query.difficulty" placeholder="全部难度" clearable style="width: 104px" @change="search">
+          <el-option v-for="d in ['简单', '中等', '困难']" :key="d" :label="d" :value="d" />
+        </el-select>
+        <el-input v-model="query.keyword" placeholder="搜姓名" clearable style="width: 124px" @keyup.enter="search" @clear="search">
+          <template #prefix><V2Icon name="search" :size="16" /></template>
+        </el-input>
+        <el-date-picker
+          v-model="query.dates"
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 232px"
+          @change="search"
+        />
+        <el-button @click="reset">重置</el-button>
+        <span class="grow" />
+        <span class="cnt" :title="moduleText">共<b>{{ total }}</b>条{{ filtered ? '（已筛选）' : '' }}</span>
+        <el-dropdown trigger="click" @command="moreCmd">
+          <el-button text><V2Icon name="more" :size="18" /></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="clear" :disabled="!total" class="danger-item">
+                {{ filtered ? `删除筛选出的全部（${total}）` : `清空全部（${total}）` }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+      <div v-if="picked.length" class="v2-batch">
+        <b>已选 {{ picked.length }} 条</b>
+        <el-button size="small" type="danger" @click="removePicked">删除勾选</el-button>
+        <span class="grow" />
+        <a @click="table?.clearSelection()">取消选择</a>
+      </div>
+      <el-table
+        ref="table"
+        v-loading="loading"
+        :data="rows"
+        row-key="id"
+        empty-text="没有符合条件的成绩"
+        :default-sort="{ prop: 'created_at', order: 'descending' }"
+        @selection-change="v => (picked = v)"
+        @sort-change="onSort"
+      >
+        <el-table-column type="selection" width="46" />
+        <el-table-column prop="student_name" label="姓名" width="110" sortable="custom">
+          <template #default="{ row }"><b>{{ row.student_name }}</b></template>
+        </el-table-column>
+        <el-table-column prop="student_class" label="班级" min-width="110" sortable="custom" show-overflow-tooltip />
+        <el-table-column label="模块" width="96">
+          <template #default="{ row }">{{ row.module }}打字</template>
+        </el-table-column>
+        <el-table-column prop="difficulty" label="难度" width="70" />
+        <el-table-column prop="speed" label="速度" width="100" sortable="custom">
+          <template #default="{ row }">
+            <template v-if="row.module === '键盘'">—</template>
+            <template v-else><b>{{ row.speed }}</b><small class="u"> 字/分</small></template>
+          </template>
+        </el-table-column>
+        <el-table-column prop="accuracy" label="正确率" width="96" sortable="custom">
+          <template #default="{ row }">
+            <b :class="row.accuracy >= 95 ? 'ok' : row.accuracy >= 80 ? '' : 'no'">{{ row.accuracy }}%</b>
+          </template>
+        </el-table-column>
+        <el-table-column prop="duration" label="用时" width="86" sortable="custom">
+          <template #default="{ row }">{{ fmt(row.duration) }}</template>
+        </el-table-column>
+        <el-table-column prop="stars" label="评价" width="90" sortable="custom">
+          <template #default="{ row }"><span class="stars">{{ '★'.repeat(row.stars) || '—' }}</span></template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="时间" width="150" sortable="custom">
+          <template #default="{ row }"><span class="u">{{ when(row.created_at) }}</span></template>
+        </el-table-column>
+        <el-table-column label="操作" width="70" fixed="right">
+          <template #default="{ row }"><span class="v2-ops"><a class="danger" @click="removeOne(row)">删除</a></span></template>
+        </el-table-column>
+      </el-table>
+      <div class="v2-pager">
+        <span>共 {{ total }} 条 · 每页 {{ query.page_size }} 条</span>
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.page_size"
+          background
+          :total="total"
+          :page-sizes="[20, 50, 100, 200]"
+          layout="sizes, prev, pager, next"
+          @current-change="load"
+          @size-change="search"
+        />
+      </div>
+    </div>
+  </template>
+
+  <template v-else>
   <el-card shadow="never" class="page-card">
     <template #header>
       <div class="head">
@@ -286,9 +436,16 @@ const when = t => String(t || '').replace('T', ' ').slice(0, 16)
       @size-change="search"
     />
   </el-card>
+  </template>
 </template>
 
 <style scoped>
+.u {
+  color: var(--el-text-color-secondary);
+}
+small.u {
+  font-size: 12.5px;
+}
 .head {
   display: flex;
   justify-content: space-between;

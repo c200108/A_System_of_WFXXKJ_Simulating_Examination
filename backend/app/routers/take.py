@@ -25,7 +25,9 @@ from ..services.exam import (
     submission_scores,
     wants_shuffle,
 )
-from ..services.exam_rules import answer_seconds, check_submit, find_draw, items_for, make_draw, rank_of
+from ..services.exam_rules import (
+    answer_seconds, check_submit, check_window, find_draw, items_for, make_draw, rank_of, window_state,
+)
 
 # 防爆破（2.28.0）：免登录的接口按 IP 限次。
 # 取卷：一分钟 30 次（每次都可能重抽一套题、写一行库）；姓名核对不上：10 分钟 20 次（防挨个试名字）
@@ -71,12 +73,11 @@ def _submit_out(exam, result: dict, sub=None) -> SubmitOut:
     return out
 
 
-def _open_exam(db: Session, token: str) -> Exam:
+def _open_exam(db: Session, token: str, submitting: bool = False) -> Exam:
     exam = db.scalar(select(Exam).where(Exam.token == token))
     if not exam:
         raise HTTPException(status_code=404, detail="链接无效，请向老师确认")
-    if not exam.is_open:
-        raise HTTPException(status_code=403, detail="这场考试已经关闭")
+    check_window(exam, submitting=submitting)
     return exam
 
 
@@ -88,7 +89,7 @@ def take_live(token: str, db: Session = Depends(get_db)):
     exam = db.scalar(select(Exam).where(Exam.token == token))
     if not exam:
         raise HTTPException(status_code=404, detail="链接无效，请向老师确认")
-    return {"early_submit": bool(exam.early_submit), "is_open": bool(exam.is_open)}
+    return {"early_submit": bool(exam.early_submit), "is_open": window_state(exam) in ("open", "pending")}
 
 
 def _exam_classes(db: Session, exam: Exam) -> list[SchoolClass]:
@@ -164,7 +165,7 @@ def take_paper(token: str, request: Request, draw: str = "", db: Session = Depen
 
 @router.post("/{token}/submit", response_model=SubmitOut, summary="学生交卷，后端判分")
 def submit(token: str, body: SubmitIn, request: Request, db: Session = Depends(get_db)):
-    exam = _open_exam(db, token)
+    exam = _open_exam(db, token, submitting=True)
     ip = throttle.ip_of(request)
 
     if not body.student_name.strip():

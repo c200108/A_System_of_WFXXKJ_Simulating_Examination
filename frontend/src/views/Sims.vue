@@ -17,6 +17,11 @@ import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import SimHost from '../components/sim/SimHost.vue'
+import { isV2 } from '../uiLayout'
+import V2Act from '../v2/V2Act.vue'
+import V2Icon from '../v2/V2Icon.vue'
+import V2Tip from '../v2/V2Tip.vue'
+import { setBadge } from '../v2/store'
 
 const KINDS = [
   { v: 'win', t: 'Windows 操作', d: 'XP 桌面，二十多种文件类型，新建改名移动删除' },
@@ -40,6 +45,7 @@ async function load() {
   loading.value = true
   try {
     rows.value = await api.sims()
+    setBadge('sims', rows.value.length)
   } finally {
     loading.value = false
   }
@@ -143,14 +149,136 @@ async function remove(row) {
   ElMessage.success('已删除')
 }
 
+// ---------------------------------------------------------------- v2 列表（2.35.0）
+const KIND_TONE = { win: 'blue', wps: 'red', html: 'orange', ai: 'purple' }
+const v2kw = ref('')
+const v2rows = computed(() => {
+  const k = v2kw.value.trim().toLowerCase()
+  return k ? rows.value.filter(r => (r.title || '').toLowerCase().includes(k)) : rows.value
+})
+const fullOf = row => (row.checks || []).reduce((n, c) => n + (Number(c.score) || 0), 0)
+/** 编辑环境 / 标准答案：打开编辑页并切到对应一步 */
+async function v2open(row, step) {
+  await openEdit(row)
+  if (step === 'answer' && edit.value.kind !== 'ai') restart('answer')
+}
+// 试做：用学生看到的样子打开一遍，做的东西不保存
+const tryDlg = ref(false)
+const trySim = ref(null)
+const trySeed = ref(0)
+const tryWork = ref('')
+async function v2try(row) {
+  const full = await api.simGet(row.id)
+  trySim.value = { kind: full.kind, title: full.title || '（未命名）', env: full.env }
+  tryWork.value = ''
+  trySeed.value++
+  tryDlg.value = true
+}
+const v2guide = ref(false)
+function moreCmd(cmd, row) {
+  if (cmd === 'remove') remove(row)
+}
+function fmtTime(t) {
+  return t ? String(t).replace('T', ' ').slice(0, 16) : '—'
+}
+
 const simFor = computed(() =>
   edit.value ? { kind: edit.value.kind, title: edit.value.title || '（未命名）', env: edit.value.env } : null
 )
 </script>
 
 <template>
+  <!-- ================= v2 列表 ================= -->
+  <template v-if="isV2 && !edit">
+    <V2Act>
+      <el-dropdown @command="openNew">
+        <el-button type="primary"><V2Icon name="plus" :size="16" />新建仿真任务</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="k in KINDS" :key="k.v" :command="k.v">{{ k.t }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </V2Act>
+    <V2Tip link="使用说明" @link="v2guide = true">
+      学生在网页里真做一遍操作，交卷后按检查点自动判分，判出的分老师随时能改。建好后到「题库管理」里把某道操作题挂上它。
+    </V2Tip>
+    <h4 class="sm2h">新建仿真任务</h4>
+    <div class="v2-row sm2new">
+      <button v-for="k in KINDS" :key="k.v" type="button" class="v2-card nk" @click="openNew(k.v)">
+        <span class="pl" :class="KIND_TONE[k.v]"><V2Icon name="plus" :size="18" /></span>
+        <span class="tx"><b>{{ k.t }}</b><small>{{ k.d }}</small></span>
+      </button>
+    </div>
+    <div class="v2-card" v-loading="loading">
+      <div class="v2-card-h">
+        <h3>仿真任务</h3>
+        <span class="sub">共 {{ rows.length }} 个</span>
+        <div class="r">
+          <el-input v-model="v2kw" clearable placeholder="搜任务名" style="width: 220px">
+            <template #prefix><V2Icon name="search" :size="16" /></template>
+          </el-input>
+        </div>
+      </div>
+      <el-table :data="v2rows" empty-text="还没有仿真任务，点上面的卡片新建">
+        <el-table-column label="任务" min-width="200">
+          <template #default="{ row }"><b class="tt">{{ row.title || '（未命名）' }}</b></template>
+        </el-table-column>
+        <el-table-column label="类型" width="130">
+          <template #default="{ row }"><span class="v2-st" :class="KIND_TONE[row.kind]">{{ KIND_NAME[row.kind] || row.kind }}</span></template>
+        </el-table-column>
+        <el-table-column label="检查点" width="90">
+          <template #default="{ row }">{{ row.kind === 'ai' ? '按题干' : (row.checks || []).length }}</template>
+        </el-table-column>
+        <el-table-column label="满分" width="76">
+          <template #default="{ row }">{{ row.kind === 'ai' ? '—' : fullOf(row) }}</template>
+        </el-table-column>
+        <el-table-column label="挂在哪道题" width="130">
+          <template #default="{ row }">
+            <span :class="{ dim: !row.question_count }">{{ row.question_count ? `${row.question_count} 道题` : '未挂到题目' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="160">
+          <template #default="{ row }"><span class="dim">{{ fmtTime(row.created_at) }}</span></template>
+        </el-table-column>
+        <el-table-column label="操作" width="250" fixed="right">
+          <template #default="{ row }">
+            <span class="v2-ops">
+              <a @click="v2open(row, 'env')">编辑环境</a>
+              <a :class="{ dis: row.kind === 'ai' }" @click="row.kind !== 'ai' && v2open(row, 'answer')">标准答案</a>
+              <a @click="v2try(row)">试做</a>
+              <el-dropdown trigger="click" @command="c => moreCmd(c, row)">
+                <a class="more"><V2Icon name="more" :size="18" /></a>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="remove" class="danger-item">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <el-dialog v-model="tryDlg" :title="`试做 · ${trySim?.title || ''}`" width="1100px" top="4vh" append-to-body destroy-on-close>
+      <p class="dim trytip">这是学生打开时看到的样子；在这里做的操作不保存、不判分。</p>
+      <SimHost v-if="trySim" :key="trySeed" v-model="tryWork" :sim="trySim" />
+    </el-dialog>
+    <el-dialog v-model="v2guide" title="仿真操作题怎么出" width="620px" append-to-body>
+      <ol class="guide">
+        <li><b>布置环境</b>：把学生打开时该看到的文件夹、文档、代码摆好，存为初始环境。</li>
+        <li><b>做标准答案</b>：从初始环境开始按题目要求做一遍，点「生成检查点」，系统把前后差异翻译成一条条检查点，改改措辞和分值。</li>
+        <li><b>试判</b>：按答案做完应该是满分，什么都不做应该是 0 分。</li>
+        <li><b>挂到题目</b>：到「题库管理」编辑一道操作题，选上这个仿真任务。</li>
+        <li>AI 工具题不用做标准答案和检查点，按题干自动判分。</li>
+      </ol>
+      <p class="dim">判出来的分会预填到成绩页，老师随时能改。</p>
+    </el-dialog>
+  </template>
+
   <!-- 列表 -->
-  <el-card v-if="!edit" shadow="never" v-loading="loading">
+  <el-card v-else-if="!edit" shadow="never" v-loading="loading">
     <template #header>
       <div class="head">
         <span>仿真操作题</span>
@@ -305,6 +433,58 @@ const simFor = computed(() =>
 </template>
 
 <style scoped>
+.sm2h {
+  margin: 4px 0 12px;
+  font-size: 16px;
+}
+.sm2new .nk {
+  display: flex;
+  align-items: flex-start;
+  padding: 18px 18px 16px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sm2new .nk:hover {
+  border-color: var(--el-color-primary-light-5);
+  box-shadow: 0 4px 14px rgba(30, 60, 140, 0.08);
+}
+.sm2new .pl {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 14px;
+  border-radius: 9px;
+}
+.pl.blue { background: #e8efff; color: #3a6bff; }
+.pl.red { background: #fdecec; color: #e05252; }
+.pl.orange { background: #fdf1e1; color: #d98a1c; }
+.pl.purple { background: #f1eafd; color: #8a5cdb; }
+.sm2new .tx b {
+  display: block;
+  font-size: 17px;
+}
+.sm2new .tx small {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+.tt {
+  font-weight: 600;
+}
+.trytip {
+  margin: -6px 0 10px;
+}
+.guide {
+  padding-left: 20px;
+  line-height: 1.9;
+}
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .caret { font-style: normal; margin-left: 4px; }
 .sub { font-size: 12px; color: var(--el-text-color-secondary); }
