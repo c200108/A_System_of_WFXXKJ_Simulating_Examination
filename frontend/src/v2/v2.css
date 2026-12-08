@@ -169,8 +169,20 @@ html.ui-v2 body {
 }
 .v2-sfoot {
   flex: none;
+  display: flex;
+  align-items: center;
   padding: 8px 12px 10px;
   border-top: 1px solid var(--el-border-color-lighter);
+}
+.v2-sfoot .v2-ni {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin-bottom: 0;
+}
+.v2-sfoot .v2-theme {
+  flex: none;
+  margin-left: 6px;
 }
 .v2-ver {
   padding: 2px 12px 0;
