@@ -19,12 +19,17 @@ import { isV2 } from '../uiLayout'
 import V2Icon from '../v2/V2Icon.vue'
 import { useV2Head } from '../v2/store'
 
+const props = defineProps({
+  // v2（2.36.1）：嵌在「账号」页上方时为 true，页头由「账号」页管
+  embedded: { type: Boolean, default: false }
+})
+
 const route = useRoute()
 const router = useRouter()
 const binCard = ref()
 
-// v2：页头换成名片，自己画
-useV2Head(() => ({ hide: true }))
+// v2：单独打开时页头换成名片，自己画
+if (!props.embedded) useV2Head(() => ({ hide: true }))
 const logs = ref([])
 async function loadLogs() {
   try {
@@ -69,6 +74,7 @@ onMounted(async () => {
   }
   if (isV2.value) {
     loadLogs()
+    if (props.embedded) return
     // v2 回收站只在「系统设置」：老地址 ?panel=recycle 转过去
     if (route.query.panel === 'recycle') return router.replace({ path: '/js/settings', query: { panel: 'recycle' } })
   }

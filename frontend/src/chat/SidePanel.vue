@@ -196,7 +196,7 @@ defineExpose({ loadFiles })
             <span>{{ f.file?.expired ? '已过期被清理' : fmtSize(f.file?.size) }} · {{ f.sender?.name }} · {{ (f.created_at || '').slice(0, 10) }}</span>
           </div>
           <div v-if="!f.file?.expired" class="csd-fb">
-            <a v-if="canPreview(f.file?.type)" href="javascript:;" @click="previewFile(f.id)">预览</a>
+            <a v-if="canPreview(f.file?.type)" href="javascript:;" @click="previewFile(f.id)">{{ f.file?.type === 'media' ? '播放' : '预览' }}</a>
             <a href="javascript:;" @click="downloadFile(f.id)">下载</a>
           </div>
         </div>

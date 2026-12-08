@@ -17,9 +17,7 @@ export const NAV = [
       { key: 'paper', icon: 'paper', label: '组卷', to: '/js/paper', need: 'user' },
       { key: 'bank', icon: 'bank', label: '题库', to: '/js/bank', need: 'user' },
       { key: 'exams', icon: 'exam', label: '考试', to: '/js/exams', need: 'user' },
-      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/typing', need: 'user' },
-      // 2.36.0 实时通讯：教师之间私聊、群聊、只读频道，互传文件
-      { key: 'chat', icon: 'msg', label: '实时通讯', to: '/js/chat', need: 'user' }
+      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/typing', need: 'user' }
     ]
   },
   {
@@ -33,7 +31,9 @@ export const NAV = [
     group: '数据',
     items: [
       { key: 'scores', icon: 'chart', label: '成绩分析', to: '/js/scores', need: 'user' },
-      { key: 'api', icon: 'api', label: 'API 数据', to: '/js/api', need: 'user' }
+      { key: 'api', icon: 'api', label: 'API 数据', to: '/js/api', need: 'user' },
+      // 2.36.0 聊天：教师之间私聊、群聊、只读频道，互传文件（2.36.1 起在「数据」下）
+      { key: 'chat', icon: 'msg', label: '聊天', to: '/js/chat', need: 'user' }
     ]
   },
   {
@@ -41,8 +41,8 @@ export const NAV = [
     items: [
       { key: 'feedback', icon: 'chat', label: '反馈', to: '/js/feedback' },
       { key: 'changelog', icon: 'log', label: '更新日志', to: '/js/changelog', need: 'admin' },
-      { key: 'users', icon: 'user', label: '账号', to: '/js/users', need: 'admin' },
-      { key: 'profile', icon: 'user', label: '我的账号', to: '/js/profile', need: 'user' },
+      // 2.36.1：「我的账号」并进「账号」页上方；老师只看到自己的部分，管理员下面还有全部账号
+      { key: 'users', icon: 'user', label: '账号', to: '/js/users', need: 'user' },
       { key: 'settings', icon: 'set', label: '系统设置', to: '/js/settings', need: 'user' }
     ]
   }
@@ -56,7 +56,7 @@ const HEADS = [
   ['/js/paper', '教学', '组卷', '按大题设好题量和分值，抽题生成试卷，可存档、导出。'],
   ['/js/bank', '教学', '题库', '全校共用的题目：筛选、编辑、停用，组卷时从这里抽题。'],
   ['/js/typing', '教学', '打字学情', '学生打字练习的成绩排名和正确率分布。'],
-  ['/js/chat', '教学', '实时通讯', '教师之间私聊、群聊和只读频道，可互传文件；文件存入个人云盘空间，随时下载。'],
+  ['/js/chat', '数据', '聊天', '教师之间私聊、群聊和只读频道，可互传文件；文件存入个人云盘空间，随时下载。'],
   ['/js/exams', '教学', '考试', '把存档的试卷发布成考试，学生打开链接直接答题，判分在服务器上做，成绩自动汇总。'],
   ['/js/classes', '班级与学生', '班级', '班级决定谁能给谁发考试：老师只能给自己名下的班发，管理员发的考试全体学生都收得到。'],
   ['/js/students/', '班级与学生', '学生学情', '这名学生的考试和打字记录。'],
@@ -65,8 +65,7 @@ const HEADS = [
   ['/js/api', '数据', 'API 数据', '给第三方教学网页建接口，收集学生提交的数据。'],
   ['/js/feedback', '系统', '反馈', '需求和问题反馈，管理员可以回复、置顶。'],
   ['/js/changelog', '系统', '更新日志', '系统各版本的改动记录。'],
-  ['/js/users', '系统', '账号', '教师和管理员账号，以及个人云盘空间分配。'],
-  ['/js/profile', '系统', '我的账号', '个人资料、密码、登录记录和个人云盘。']
+  ['/js/users', '系统', '账号', '个人资料、密码、登录记录和个人云盘；管理员还管理全部账号和云盘空间分配。']
 ]
 
 /** 工作台里的子标签单独有标题（侧栏上也是单独一项） */
