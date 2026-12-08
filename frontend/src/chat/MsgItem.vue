@@ -1,10 +1,11 @@
 <script setup>
 /** 一条消息：头像、姓名、气泡（文字 / 图片 / 文件）、引用、转发标记、已读回执，悬停出操作按钮 */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ChatAvatar from './ChatAvatar.vue'
 import V2Icon from '../v2/V2Icon.vue'
 import { TYPE_COLOR, TYPE_ICON, canPreview, thumbOf, viewer } from './files'
 import { fmtSize } from './upload'
+import { chatApi } from './chatApi'
 
 const props = defineProps({
   msg: { type: Object, required: true },
@@ -90,6 +91,33 @@ async function openImage() {
   }
 }
 
+// 音视频在线播放（2.36.1）：点「播放」在气泡里展开播放器；浏览器放不了的格式服务器转好码再放
+const media = reactive({ kind: '', url: '', tip: '', busy: false })
+const PLAY_TIP = {
+  working: '服务器正在转换格式，稍后再点播放',
+  failed: '这个文件没法转换成可播放的格式，请下载后用播放器打开',
+  unavailable: '服务器没有装转码组件，这种格式请下载后播放'
+}
+async function play() {
+  if (media.kind) return closeMedia()
+  media.busy = true
+  try {
+    const l = await chatApi.link(props.msg.id)
+    if (l.play_state === 'ready') {
+      Object.assign(media, { kind: l.play, url: l.play_url, tip: '' })
+    } else {
+      media.tip = PLAY_TIP[l.play_state] || '这个文件不能在线播放'
+    }
+  } catch {
+    /* 拿不到链接时接口已经弹过错 */
+  } finally {
+    media.busy = false
+  }
+}
+function closeMedia() {
+  Object.assign(media, { kind: '', url: '', tip: '' })
+}
+
 function onCmd(cmd) {
   emit(cmd, props.msg)
 }
@@ -133,10 +161,14 @@ function onCmd(cmd) {
               <span v-else>{{ fmtSize(msg.file?.size) }}</span>
             </div>
             <div v-if="!msg.file?.expired" class="cf-btn">
-              <a v-if="canPreview(msg.file?.type)" href="javascript:;" @click="emit('preview', msg)">预览</a>
+              <a v-if="msg.file?.type === 'media'" href="javascript:;" @click="play">{{ media.kind ? '收起' : media.busy ? '打开中' : '播放' }}</a>
+              <a v-else-if="canPreview(msg.file?.type)" href="javascript:;" @click="emit('preview', msg)">预览</a>
               <a href="javascript:;" @click="emit('download', msg)">下载</a>
             </div>
           </div>
+          <video v-if="media.kind === 'video'" class="cm-video" :src="media.url" controls autoplay playsinline preload="metadata" />
+          <audio v-else-if="media.kind === 'audio'" class="cm-audio" :src="media.url" controls autoplay preload="metadata" />
+          <div v-if="media.tip" class="cm-mtip">{{ media.tip }}</div>
           <span v-if="msg.edited" class="cm-ed">（已编辑）</span>
         </div>
 

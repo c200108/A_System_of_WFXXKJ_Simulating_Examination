@@ -24,10 +24,10 @@ from ..database import SessionLocal, get_db
 from ..deps import get_current_user, require_admin
 from ..models import ChatBlob, ChatMessage, User
 from ..security import TOKEN_TEACHER, decode_token
-from ..services import chat, office
+from ..services import chat, chat_media, office
 from ..services.chat_hub import Conn, hub
 
-router = APIRouter(prefix="/api/chat", tags=["实时通讯"])
+router = APIRouter(prefix="/api/chat", tags=["聊天"])
 
 
 @contextmanager
@@ -320,7 +320,8 @@ def file_link(mid: int, user: User = Depends(get_current_user), db: Session = De
 
 
 @router.get("/blob/{mid}", include_in_schema=False)
-def blob(mid: int, t: str = Query(...), inline: int = 0, thumb: int = 0, db: Session = Depends(get_db)):
+def blob(mid: int, t: str = Query(...), inline: int = 0, thumb: int = 0, play: int = 0,
+         db: Session = Depends(get_db)):
     """下载 / 预览。凭 /link 签的链接，不用带令牌（浏览器直接打开、<img> 直接引用）。支持 Range。"""
     data = chat.unsign(t, "dl")
     if not data or data.get("m") != mid:
@@ -338,9 +339,20 @@ def blob(mid: int, t: str = Query(...), inline: int = 0, thumb: int = 0, db: Ses
         if tp:
             return FileResponse(tp, media_type="image/jpeg", headers=headers)
     ext = chat.ext_of(msg.file_name)
+    if play and chat_media.kind_of(ext):
+        # 在线播放（2.36.1）：原格式能放就给原文件，否则给转好的 mp4 / m4a；都带 Range，可以拖进度
+        if chat_media.needs_convert(ext):
+            out = chat_media.out_path(chat.store_dir(), b.sha256, ext)
+            if not os.path.isfile(out):
+                raise HTTPException(status_code=409, detail="这个文件还在转码，稍后再播放")
+            mt = "video/mp4" if chat_media.kind_of(ext) == "video" else "audio/mp4"
+            name = msg.file_name.rsplit(".", 1)[0] + (".mp4" if mt == "video/mp4" else ".m4a")
+            return FileResponse(out, media_type=mt, filename=name, headers=headers, content_disposition_type="inline")
+        return FileResponse(path, media_type=chat_media.MIME.get(ext, "application/octet-stream"), headers=headers,
+                            filename=msg.file_name, content_disposition_type="inline")
     media = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "bmp": "image/bmp",
              "webp": "image/webp", "pdf": "application/pdf", "txt": "text/plain; charset=utf-8",
-             "mp4": "video/mp4", "mp3": "audio/mpeg"}.get(ext, "application/octet-stream")
+             **chat_media.MIME}.get(ext, "application/octet-stream")
     # 只有图片、PDF、文本、音视频在浏览器里直接打开；别的一律下载，免得 html 之类在本站域名下被执行
     show = bool(inline) and media != "application/octet-stream"
     return FileResponse(path, media_type=media, filename=msg.file_name, headers=headers,

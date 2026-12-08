@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { currentUser, setUser } from '../auth'
 import CloudAdmin from '../components/CloudAdmin.vue'
+import Profile from './Profile.vue'
 import { fmtBytes, usedPct } from '../cloud'
 import { isV2 } from '../uiLayout'
 import V2Act from '../v2/V2Act.vue'
@@ -23,7 +24,11 @@ const form = reactive({ username: '', password: '', name: '', role: 'teacher' })
 const pwd = reactive({ old_password: '', new_password: '' })
 const reset = reactive({ id: null, who: '', password: '' })
 
+// v2（2.36.1）：老师也能进这页，只看上方自己的账号资料；下面的全部账号只给管理员
+const isAdmin = computed(() => currentUser.value?.role === 'admin')
+
 async function load() {
+  if (!isAdmin.value) return
   loading.value = true
   try {
     users.value = await api.listUsers()
@@ -37,6 +42,7 @@ onMounted(load)
 // ---------- 个人云盘（2.25.0） ----------
 const cloud = ref(null)
 async function loadCloud() {
+  if (!isAdmin.value) return
   try {
     cloud.value = await api.cloudAdmin()
   } catch {
@@ -294,10 +300,13 @@ async function bulk(action) {
 <template>
   <!-- ============ v2（2.35.0）============ -->
   <template v-if="isV2">
+    <!-- 2.36.1：原「我的账号」放在上方 -->
+    <Profile embedded />
+    <template v-if="isAdmin">
     <V2Act>
-      <el-button @click="pwdDialog = true"><V2Icon name="edit" :size="15" />修改我的密码</el-button>
       <el-button type="primary" @click="openCreate"><V2Icon name="plus" :size="15" />新增账号</el-button>
     </V2Act>
+    <h2 class="u2-sec">全部账号</h2>
     <V2Tip>
       系统没有邮箱，老师忘记密码只能由管理员重置；重置后的新密码只显示一次，请当场发给本人。带的班决定老师能给谁发考试，删除权控制能否删除全校共用的题库、练习文本和更新日志，默认关闭。
     </V2Tip>
@@ -414,6 +423,7 @@ async function bulk(action) {
       </el-table>
     </div>
     <CloudAdmin :data="cloud" class="u2-cloud" @changed="loadCloud" />
+    </template>
   </template>
 
   <template v-else>
@@ -653,6 +663,11 @@ async function bulk(action) {
 </template>
 
 <style scoped>
+.u2-sec {
+  margin: 28px 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+}
 .u2-nm { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .u2-nm b { font-size: 16px; }
 .u2-nm small { font-size: 13px; color: var(--el-text-color-secondary); }

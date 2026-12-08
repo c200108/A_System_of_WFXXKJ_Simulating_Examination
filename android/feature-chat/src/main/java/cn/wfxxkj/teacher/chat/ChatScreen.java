@@ -19,7 +19,9 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.MediaController;
 import android.widget.TextView;
+import android.widget.VideoView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -666,7 +668,10 @@ final class ChatScreen extends Screen implements ChatCenter.Listener {
         withLink(m.optLong("id"), l -> {
             List<Action> a = new ArrayList<>();
             final String ext = MsgText.ext(f.optString("name"));
-            if (!TextUtils.isEmpty(l.optString("office"))) {
+            if (!TextUtils.isEmpty(l.optString("play"))) {
+                // 音视频（5.4.1）：APP 里直接放，浏览器放不了的格式服务器转好码再放
+                a.add(Action.menu(R.drawable.ic_play_arrow, "播放", () -> play(f.optString("name"), l)));
+            } else if (!TextUtils.isEmpty(l.optString("office"))) {
                 a.add(Action.menu(R.drawable.ic_visibility, "在线预览", () -> Sys.openUrl(ctx(), Http.absolute(l.optString("office")))));
             } else if ("pdf".equals(ext) || MsgText.isImage(f.optString("name"))) {
                 a.add(Action.menu(R.drawable.ic_visibility, "在线预览", () -> Sys.openUrl(ctx(), Http.absolute(l.optString("inline")))));
@@ -680,6 +685,57 @@ final class ChatScreen extends Screen implements ChatCenter.Listener {
         final String path = l.optString("download");
         Files.export(this, "正在下载…", () -> Http.download("GET", path.startsWith("/api") ? path.substring(4) : path,
                 null, null), l.optString("name"));
+    }
+
+    private void play(final String name, final JSONObject l) {
+        String st = l.optString("play_state");
+        if ("working".equals(st)) {
+            toast("服务器正在转换格式，稍后再播放");
+            return;
+        }
+        if (!"ready".equals(st)) {
+            toast("这个文件没法在线播放，请下载到手机后用播放器打开");
+            return;
+        }
+        final boolean video = "video".equals(l.optString("play"));
+        final Dialog d = new Dialog(ctx(), android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final FrameLayout box = new FrameLayout(ctx());
+        box.setBackgroundColor(Color.BLACK);
+        final VideoView vv = new VideoView(ctx());
+        box.addView(vv, new FrameLayout.LayoutParams(video ? V.MATCH : 1, video ? V.WRAP : 1, Gravity.CENTER));
+        if (!video) {
+            TextView t = new TextView(ctx());
+            t.setText("♪\n" + name);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(18);
+            t.setGravity(Gravity.CENTER);
+            V.pad(t, 24, 24, 24, 24);
+            box.addView(t, new FrameLayout.LayoutParams(V.MATCH, V.WRAP, Gravity.CENTER));
+        }
+        final TextView close = new TextView(ctx());
+        close.setText("关闭");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(16);
+        V.pad(close, 20, 20, 20, 20);
+        close.setOnClickListener(v -> d.dismiss());
+        box.addView(close, new FrameLayout.LayoutParams(V.WRAP, V.WRAP, Gravity.TOP | Gravity.END));
+        final MediaController mc = new MediaController(ctx());
+        mc.setAnchorView(box);
+        vv.setMediaController(mc);
+        vv.setVideoURI(Uri.parse(Http.absolute(l.optString("play_url"))));
+        vv.setOnPreparedListener(mp -> {
+            vv.start();
+            mc.show(0);
+        });
+        vv.setOnErrorListener((mp, what, extra) -> {
+            toast("播放失败，可以下载到手机后用播放器打开");
+            d.dismiss();
+            return true;
+        });
+        box.setOnClickListener(v -> mc.show(0));
+        d.setOnDismissListener(x -> vv.stopPlayback());
+        d.setContentView(box);
+        d.show();
     }
 
     private void previewImage(final JSONObject m) {

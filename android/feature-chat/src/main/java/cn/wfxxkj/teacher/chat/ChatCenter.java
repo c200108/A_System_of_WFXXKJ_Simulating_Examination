@@ -24,7 +24,7 @@ import cn.wfxxkj.teacher.core.session.Session;
 
 /**
  * 实时通讯的后台收消息：APP 在前台时长轮询 /api/chat/poll，把新事件分给打开着的聊天页面，
- * 算底部「通讯」标签上的未读数，有新消息（不是自己发的、没设免打扰、不是正看着的会话）时弹系统通知。
+ * 算底部「聊天」标签上的未读数，有新消息（不是自己发的、没设免打扰、不是正看着的会话）时弹系统通知。
  * APP 退到后台就停（和 SessionKeeper 一样，后台不发请求）。
  */
 public final class ChatCenter {
@@ -84,7 +84,7 @@ public final class ChatCenter {
         generation++;
     }
 
-    /** 点通知回到 APP：记下要打开的会话，「通讯」首页拿走 */
+    /** 点通知回到 APP：记下要打开的会话，「聊天」首页拿走 */
     public static boolean handleIntent(Intent i) {
         long id = i == null ? 0 : i.getLongExtra(EXTRA_CONV, 0);
         if (id <= 0) return false;
@@ -229,7 +229,7 @@ public final class ChatCenter {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "实时通讯新消息", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "聊天新消息", NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("APP 打开时收到的同事消息");
             nm.createNotificationChannel(ch);
         }

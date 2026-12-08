@@ -116,7 +116,7 @@ async function saveCfg() {
         <el-table-column label="上传时间" width="146"><template #default="{ row }">{{ (row.created_at || '').replace('T', ' ').slice(0, 16) }}</template></el-table-column>
         <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.msg_id && canPreview(row.type)" link type="primary" @click="previewFile(null, row.id)">预览</el-button>
+            <el-button v-if="row.msg_id && canPreview(row.type)" link type="primary" @click="previewFile(null, row.id)">{{ row.type === 'media' ? '播放' : '预览' }}</el-button>
             <el-button v-if="row.msg_id" link type="primary" @click="downloadFile(null, row.id)">下载</el-button>
             <el-button link type="danger" @click="remove([row.id])">清理</el-button>
           </template>

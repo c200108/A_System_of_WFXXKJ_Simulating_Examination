@@ -443,3 +443,70 @@ def test_长轮询(client, people):
             break
         time.sleep(0.1)
     assert any(e["type"] == "msg" and e["data"]["content"] == "给 APP 的" for e in got)
+
+
+def test_音视频_在线播放_原格式直接放_其他格式转码(client, people, monkeypatch, tmp_path):
+    """2.36.1：mp4、mp3 等原文件在线放（带 Range）；avi 等后台转成 mp4 后再放，没转好时 409。"""
+    import shutil
+    import subprocess
+
+    from app.services import chat_media
+
+    a, _ = people["a"]
+    b, _ = people["b"]
+    gid = _group(client, people, "音视频")
+
+    def send_file(data, name):
+        up = _upload(client, a, data, name)
+        return client.post(f"/api/chat/convs/{gid}/messages", json={"kind": "file", "blob_token": up["blob_token"],
+                                                                   "file_name": name}, headers=a).json()
+
+    # 原格式：直接给原文件，inline，带 Range
+    mp3 = os.urandom(3000)
+    m = send_file(mp3, "朗读.mp3")
+    assert m["file"]["type"] == "media"
+    link = client.get(f"/api/chat/messages/{m['id']}/link", headers=b).json()
+    assert link["play"] == "audio" and link["play_state"] == "ready"
+    r = client.get(link["play_url"], headers={"Range": "bytes=0-99"})
+    assert r.status_code == 206 and r.content == mp3[:100]
+    assert r.headers["content-type"].startswith("audio/mpeg") and "inline" in r.headers["content-disposition"]
+    # 不是音视频没有 play
+    doc = send_file(os.urandom(100), "说明.docx")
+    assert "play" not in client.get(f"/api/chat/messages/{doc['id']}/link", headers=b).json()
+
+    # 没有 ffmpeg：avi 标成 unavailable，播放地址 409，仍可下载
+    monkeypatch.setattr(chat_media, "_ffmpeg_checked", True)
+    monkeypatch.setattr(chat_media, "_ffmpeg", None)
+    junk = send_file(os.urandom(500), "坏视频.avi")
+    lj = client.get(f"/api/chat/messages/{junk['id']}/link", headers=b).json()
+    assert lj["play"] == "video" and lj["play_state"] == "unavailable"
+    assert client.get(lj["play_url"]).status_code == 409
+    assert client.get(lj["download"]).status_code == 200
+
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        pytest.skip("这台机器没有 ffmpeg，跳过真转码")
+    monkeypatch.setattr(chat_media, "_ffmpeg", exe)
+    # 坏文件转失败：记下来，不再重试
+    lj = client.get(f"/api/chat/messages/{junk['id']}/link", headers=b).json()
+    for _ in range(100):
+        if lj["play_state"] != "working":
+            break
+        time.sleep(0.1)
+        lj = client.get(f"/api/chat/messages/{junk['id']}/link", headers=b).json()
+    assert lj["play_state"] == "failed"
+
+    # 真 avi：上传完就开始转，转好后放 mp4
+    src = tmp_path / "片段.avi"
+    subprocess.run([exe, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=10",
+                    "-f", "lavfi", "-i", "sine=duration=1", "-shortest", "-c:v", "mpeg4", "-c:a", "mp3", str(src)],
+                   check=True)
+    v = send_file(src.read_bytes(), "片段.avi")
+    for _ in range(300):
+        lv = client.get(f"/api/chat/messages/{v['id']}/link", headers=b).json()
+        if lv["play_state"] != "working":
+            break
+        time.sleep(0.1)
+    assert lv["play"] == "video" and lv["play_state"] == "ready"
+    r = client.get(lv["play_url"])
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4" and r.content[4:8] == b"ftyp"

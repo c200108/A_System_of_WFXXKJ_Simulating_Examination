@@ -27,7 +27,7 @@ import cn.wfxxkj.teacher.core.ui.SearchBox;
 import cn.wfxxkj.teacher.core.ui.Tone;
 import cn.wfxxkj.teacher.core.ui.V;
 
-/** 「通讯」标签首页：会话列表（置顶的在前，带未读数），右下角发起私聊、建群聊、建只读频道 */
+/** 「聊天」标签首页：会话列表（置顶的在前，带未读数），右下角发起私聊、建群聊、建只读频道 */
 final class ConvListScreen extends Screen implements ChatCenter.Listener {
 
     private ItemList<JSONObject> list;
@@ -37,7 +37,7 @@ final class ConvListScreen extends Screen implements ChatCenter.Listener {
 
     @Override
     public String title() {
-        return "实时通讯";
+        return "聊天";
     }
 
     @Override

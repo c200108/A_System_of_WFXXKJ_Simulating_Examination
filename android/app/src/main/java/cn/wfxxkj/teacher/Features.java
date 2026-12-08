@@ -45,7 +45,7 @@ final class Features {
                                 HubScreen.page("学生账号", StudentFeature::students),
                                 HubScreen.page("班级", StudentFeature::classes)))),
                 new TabSpec("api", "API", R.drawable.ic_dns, R.drawable.ic_dns, ApiFeature::home),
-                new TabSpec("chat", "通讯", R.drawable.ic_chat_outlined, R.drawable.ic_chat, ChatFeature::home),
+                new TabSpec("chat", "聊天", R.drawable.ic_chat_outlined, R.drawable.ic_chat, ChatFeature::home),
                 new TabSpec("me", "我的", R.drawable.ic_person_outlined, R.drawable.ic_person,
                         MeFeature::home));
     }

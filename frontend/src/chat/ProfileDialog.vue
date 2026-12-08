@@ -75,7 +75,7 @@ async function saveBio() {
         <el-input v-if="isMe" v-model="bio" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="比如：信息科技教研组，负责七年级" />
         <b v-else class="cpf-bio">{{ u.bio || '—' }}</b>
       </div>
-      <p v-if="isMe" class="csd-tip">姓名、任教年级班级、联系方式在「我的账号」里改。</p>
+      <p v-if="isMe" class="csd-tip">姓名、任教年级班级、联系方式在「账号」里改。</p>
     </div>
     <template #footer>
       <template v-if="isMe">

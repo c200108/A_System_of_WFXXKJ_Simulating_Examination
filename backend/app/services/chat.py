@@ -57,6 +57,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock
 from ..config import settings
+from . import chat_media
 from ..models import (
     AppMeta,
     ChatBlob,
@@ -97,7 +98,7 @@ TYPE_EXTS = {
     "slide": {"ppt", "pptx", "dps", "odp"},
     "pdf": {"pdf"},
     "zip": {"zip", "rar", "7z", "tar", "gz"},
-    "media": {"mp3", "wav", "mp4", "avi", "mov", "wmv", "flv", "mkv"},
+    "media": set(chat_media.ALL_EXTS),
 }
 TYPE_NAMES = {"image": "图片", "doc": "文档", "sheet": "表格", "slide": "演示", "pdf": "PDF",
               "zip": "压缩包", "media": "音视频", "other": "其他"}
@@ -1044,6 +1045,8 @@ def upload_complete(db: Session, user: User, upload_id: str) -> dict:
     db.delete(up)
     db.commit()
     _touch_cloud_usage(db, user.id)
+    # 浏览器放不了的音视频趁现在转码，等别人点开时多半已经转好
+    chat_media.start(store_dir(), blob_path(existing.sha256), existing.sha256, ext_of(name))
     return {"blob_token": blob_token(existing, user, name), "name": name, "size": existing.size}
 
 
@@ -1084,6 +1087,14 @@ def links(db: Session, user: User, msg_id: int, admin: bool = False) -> dict:
            "size": blob.size, "type": type_of(msg.file_name)}
     if ext in IMAGE_EXTS:
         out["thumb"] = base + "&thumb=1"
+    # 音视频在线播放（2.36.1）：play = video / audio；play_state 见 chat_media.state
+    play = chat_media.kind_of(ext)
+    if play:
+        st = chat_media.state(store_dir(), blob.sha256, ext)
+        if st in ("working", "unavailable"):
+            chat_media.start(store_dir(), blob_path(blob.sha256), blob.sha256, ext)
+            st = chat_media.state(store_dir(), blob.sha256, ext)
+        out.update(play=play, play_state=st, play_url=base + "&play=1")
     if ext in office.EXTS and office.enabled() and office.available():
         otok = sign({"k": "office", "m": msg.id, "b": blob.id, "u": user.id}, office.LINK_TTL)
         out["office"] = f"/api/chat/office/view?t={otok}"
@@ -1219,6 +1230,7 @@ def drop_blob_files(shas: Iterable[str]) -> None:
                 os.remove(p)
             except OSError:
                 pass
+        chat_media.drop(store_dir(), sha)
 
 
 # ================================================================ 后台：保存期限、清理

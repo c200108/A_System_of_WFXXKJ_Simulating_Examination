@@ -12,3 +12,5 @@ bcrypt==4.2.1
 openpyxl==3.1.5
 PyYAML==6.0.2
 pillow==12.3.0
+# 聊天里浏览器放不了的音视频（avi、wmv 等）转成 mp4 在线播放（2.36.1），自带 ffmpeg 二进制
+imageio-ffmpeg==0.8.2
