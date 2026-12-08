@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import cn.wfxxkj.teacher.chat.ChatCenter;
 import cn.wfxxkj.teacher.core.nav.Action;
 import cn.wfxxkj.teacher.core.nav.Host;
 import cn.wfxxkj.teacher.core.nav.Screen;
@@ -90,6 +91,7 @@ public class MainActivity extends Activity implements Host, Session.Listener {
         Session.get().addListener(this);
         buildShell();
         switchTab(tabs.get(0).key);
+        if (ChatCenter.handleIntent(getIntent())) switchTab("chat");
         // 上次 APP 异常退出留下的记录（TeacherApp 里记的），弹出来让老师能复制发给维护者
         String last = cn.wfxxkj.teacher.core.util.Crash.takeSaved(this);
         if (last != null) cn.wfxxkj.teacher.core.util.Crash.show(this, "上次 APP 异常退出", last);
@@ -99,11 +101,26 @@ public class MainActivity extends Activity implements Host, Session.Listener {
     protected void onStart() {
         super.onStart();
         if (keeper != null) keeper.start();
+        // 实时通讯：前台时收新消息、更新「通讯」标签的未读数、弹通知
+        if (navBar != null) ChatCenter.start(this, n -> {
+            if (navBar != null) navBar.setBadge("chat", n);
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // 点了新消息通知
+        if (navBar != null && ChatCenter.handleIntent(intent)) {
+            if ("chat".equals(current)) onTabClicked("chat");
+            else switchTab("chat");
+        }
     }
 
     @Override
     protected void onStop() {
         if (keeper != null) keeper.stop();
+        ChatCenter.stop();
         super.onStop();
     }
 
@@ -138,6 +155,7 @@ public class MainActivity extends Activity implements Host, Session.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         navBar = new NavBar(this, tabs, wide, this::onTabClicked);
+        navBar.setBadge("chat", ChatCenter.unread());
         if (wide) row.addView(navBar, new LinearLayout.LayoutParams(Ui.dp(this, 88), V.MATCH));
 
         LinearLayout col = V.vbox(this);

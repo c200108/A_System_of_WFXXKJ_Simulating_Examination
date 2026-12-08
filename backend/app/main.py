@@ -10,6 +10,7 @@ from .services import logins as _logins  # noqa: F401  注册「改了密码哈�
 from .routers import (
     app_mobile,
     auth,
+    chat,
     checkins,
     classes,
     client_export,
@@ -126,6 +127,7 @@ app.include_router(insight.router)
 app.include_router(v2.router)  # v2 界面的汇总接口（2.35.0）：工作台、搜索、消息、指标卡
 app.include_router(cloud.router)  # 个人云盘（2.25.0）：OpenList，每位老师一块空间
 app.include_router(office.router)  # 云盘里在线编辑 Word / Excel / PPT（2.33.0，OnlyOffice，可选）
+app.include_router(chat.router)  # 实时通讯（2.36.0）：教师之间私聊、群聊、频道、互传文件
 app.include_router(system.router)  # 系统管理员：备份导出导入、一键更新（交给宿主机的主机助手）  # 学生学情：考试、排名、打字、第三方网页数据
 
 
@@ -160,6 +162,16 @@ def _cloud_background():
     from .services import cloud as cloud_
 
     cloud_.start_background()
+
+
+@app.on_event("startup")
+async def _chat_background():
+    """实时通讯：推送中心（读事件推给在线的人）+ 每小时清一次过期的消息、文件。"""
+    from .services import chat as chat_
+    from .services.chat_hub import hub
+
+    await hub.start()
+    chat_.start_background()
 
 
 @app.get("/api/health", tags=["运维"], summary="健康检查")

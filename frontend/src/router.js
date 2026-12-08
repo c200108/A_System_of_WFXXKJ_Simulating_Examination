@@ -79,6 +79,8 @@ const teacherRoutes = {
       redirect: { path: '/js/bank', query: { panel: 'typing-texts' } }
     },
     { path: 'profile', component: () => import('./views/Profile.vue'), meta: { title: '我的账号' } },
+    // 2.36.0 实时通讯：入口在 v2 侧栏「教学」下
+    { path: 'chat', component: () => import('./views/Chat.vue'), meta: { title: '实时通讯' } },
     { path: 'users', component: () => import('./views/Users.vue'), meta: { title: '账号', admin: true } },
     // 反馈公开可看，登录的老师多出管理操作
     {

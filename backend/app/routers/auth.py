@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user, is_root, require_admin
 from ..models import (
+    ChatBlob,
+    ChatConversation,
+    ChatMessage,
     Exam,
     FeedbackReply,
     ImportLog,
@@ -99,6 +102,9 @@ def _detach_user(db: Session, user_id: int) -> None:
         (ImportLog, "user_id"),
         (TypingText, "created_by"),
         (FeedbackReply, "user_id"),
+        (ChatConversation, "owner_id"),
+        (ChatMessage, "sender_id"),
+        (ChatBlob, "uploader_id"),
     ):
         col = getattr(model, field)
         db.query(model).filter(col == user_id).update({col: None}, synchronize_session=False)
@@ -137,13 +143,13 @@ def my_logins(user: User = Depends(get_current_user), db: Session = Depends(get_
     ]
 
 
-@router.patch("/me", response_model=UserOut, summary="改自己的资料（姓名、任教年级班级、联系方式）")
+@router.patch("/me", response_model=UserOut, summary="改自己的资料（姓名、任教年级班级、联系方式、个人简介）")
 def update_me(
     body: ProfileUpdate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """只能改这三项。用户名、角色、启停都得管理员来，避免有人给自己提权。"""
+    """只能改这几项。用户名、角色、启停都得管理员来，避免有人给自己提权。"""
     data = body.model_dump(exclude_unset=True)
     for k, v in data.items():
         setattr(user, k, (v or "").strip())

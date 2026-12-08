@@ -573,6 +573,17 @@ def measure(path: str) -> int:
     return total
 
 
+def _chat_bytes(db: Session, user_id: int) -> int:
+    from .chat import chat_bytes
+
+    return chat_bytes(db, user_id)
+
+
+def usage(db: Session, acc: CloudAccount) -> int:
+    """一位老师占的云盘空间：云盘文件夹 + 他上传的聊天文件（2.36.0，聊天文件放在 .wfxx-chat，不在他文件夹里）。"""
+    return measure(folder_path(acc)) + _chat_bytes(db, acc.user_id)
+
+
 def allocated_mb(db: Session, exclude_user: int | None = None) -> int:
     q = select(CloudAccount)
     return sum(a.quota_mb for a in db.scalars(q) if a.user_id != exclude_user)
@@ -699,7 +710,7 @@ def set_quota(db: Session, user: User, quota_mb: int) -> CloudAccount:
         db.add(acc)
     acc.quota_mb = quota_mb
     if quota_mb > 0:
-        acc.used_bytes = measure(folder_path(acc)) if os.path.isdir(folder_path(acc)) else 0
+        acc.used_bytes = usage(db, acc) if os.path.isdir(folder_path(acc)) else _chat_bytes(db, acc.user_id)
         acc.over_quota = acc.used_bytes > quota_mb * MB
         acc.checked_at = datetime.now()
     sync(db, user, acc)
@@ -806,7 +817,7 @@ def gate(db: Session, token: str, length: int | None, writes: bool = True) -> st
         return "nolength"
     now = time.time()
     if acc.checked_at is None or (datetime.now() - acc.checked_at).total_seconds() > FRESH_SECONDS:
-        acc.used_bytes = measure(folder_path(acc))
+        acc.used_bytes = usage(db, acc)
         acc.checked_at = datetime.now()
         db.commit()
     with _reserved_lock:
@@ -929,7 +940,7 @@ def scan(db: Session) -> None:
         if user is None:
             continue
         if acc.quota_mb > 0 and os.path.isdir(folder_path(acc)):
-            acc.used_bytes = measure(folder_path(acc))
+            acc.used_bytes = usage(db, acc)
             acc.over_quota = acc.used_bytes > acc.quota_mb * MB
             acc.checked_at = datetime.now()
         try:

@@ -49,7 +49,8 @@ export default defineConfig({
     port: Number(process.env.VITE_PORT) || 5173,
     proxy: {
       // 开发时前后端分两个端口，靠代理避免跨域
-      '/api': { target, changeOrigin: true },
+      // ws: true —— 实时通讯（2.36.0）的 WebSocket /api/chat/ws 也走这条
+      '/api': { target, changeOrigin: true, ws: true },
       '/uploads': { target, changeOrigin: true },
       // 个人云盘（2.25.0）：本机开发时在 5244 跑一个 OpenList（SITE_URL=/cloud）才用得上，见 services/cloud.py
       '/cloud': { target: process.env.VITE_CLOUD_TARGET || 'http://127.0.0.1:5244', changeOrigin: true }

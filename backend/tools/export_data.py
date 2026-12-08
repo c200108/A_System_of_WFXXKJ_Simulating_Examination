@@ -127,6 +127,15 @@ def main() -> int:
                 settings.upload_dir, os.path.join(out_dir, "uploads.tar.gz"))
             uploads = {"文件数": n, "字节": size}
             print(f"  {'uploads（配图等）':<18} {n:>7} 个文件")
+            # 聊天文件（2.36.0）：在 uploads 外面（服务器上在云盘目录里）时单独打包；在 uploads 里就已经打进去了
+            from app.services import chat as chat_
+
+            store = os.path.abspath(chat_.store_dir())
+            if not store.startswith(os.path.abspath(settings.upload_dir) + os.sep):
+                cn, csize = uploads_archive.pack(store, os.path.join(out_dir, uploads_archive.CHAT_NAME),
+                                                 skip=uploads_archive.CHAT_SKIP)
+                uploads["聊天文件"] = {"文件数": cn, "字节": csize}
+                print(f"  {'聊天文件':<18} {cn:>7} 个文件")
 
         meta = {
             "说明": (

@@ -82,8 +82,10 @@ rm -rf "$OUT/tables" "$OUT/meta.json"
 CID="$(docker compose ps -q backend)"
 docker cp "$CID:/tmp/data-export/tables" "$OUT/tables" >/dev/null || die "拷不出 tables 目录"
 docker cp "$CID:/tmp/data-export/meta.json" "$OUT/meta.json" >/dev/null || die "拷不出 meta.json"
-rm -f "$OUT/uploads.tar.gz" "$OUT/uploads.zip"
+rm -f "$OUT/uploads.tar.gz" "$OUT/uploads.zip" "$OUT/chat-files.tar.gz"
 docker cp "$CID:/tmp/data-export/uploads.tar.gz" "$OUT/uploads.tar.gz" >/dev/null 2>&1 || true
+# 实时通讯的聊天文件（2.36.0，放在云盘目录里）：export_data.py 单独打的包
+docker cp "$CID:/tmp/data-export/chat-files.tar.gz" "$OUT/chat-files.tar.gz" >/dev/null 2>&1 || true
 docker compose exec -T backend rm -rf /tmp/data-export >/dev/null 2>&1
 
 # 宁可失败也不要产出一个看似成功的空备份
@@ -103,6 +105,9 @@ elif [ -d "$ROOT/data/uploads" ] && [ -n "$(ls -A "$ROOT/data/uploads" 2>/dev/nu
 else
     tar czf "$OUT/uploads.tar.gz" -C "$ROOT" --files-from /dev/null || die "建空包失败"
     warn "uploads 目录是空的，打了个空包"
+fi
+if [ -s "$OUT/chat-files.tar.gz" ]; then
+    ok "聊天文件已打包（$(du -h "$OUT/chat-files.tar.gz" | cut -f1)）"
 fi
 
 # ---------------------------------------------------------------- 4 配置

@@ -25,6 +25,7 @@ import V2Icon from '../v2/V2Icon.vue'
 import V2Bell from '../v2/V2Bell.vue'
 import V2Search from '../v2/V2Search.vue'
 import { NAV, pageHead } from '../v2/nav'
+import { startChat, stopChat, unreadTotal } from '../chat/store'
 import { v2 } from '../v2/store'
 import '../v2/v2.css'
 
@@ -166,6 +167,8 @@ onMounted(async () => {
     }
   }
   loadPending()
+  // 实时通讯（2.36.0）：登录了就连上，侧栏红点、新消息提醒在每个页面都有
+  if (user.value) startChat()
 })
 onUnmounted(() => {
   document.documentElement.classList.remove('ui-v2')
@@ -177,6 +180,7 @@ const initial = computed(() => (user.value?.name || user.value?.username || '?')
 
 async function logout() {
   await ElMessageBox.confirm('确定要退出登录吗？', '提示', { type: 'warning' })
+  stopChat()
   clearAuth()
   router.push('/js/login')
 }
@@ -212,6 +216,7 @@ function onUserCommand(cmd) {
             <V2Icon :name="it.icon" />
             <span v-show="showLabels" class="v2-nl">{{ it.label }}</span>
             <i v-if="it.key === 'feedback' && fbPending" :class="showLabels ? 'v2-nb' : 'v2-ndot'">{{ showLabels ? fbPending : '' }}</i>
+            <i v-if="it.key === 'chat' && unreadTotal" :class="showLabels ? 'v2-nb' : 'v2-ndot'">{{ showLabels ? (unreadTotal > 99 ? '99+' : unreadTotal) : '' }}</i>
           </router-link>
         </div>
       </nav>

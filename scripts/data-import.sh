@@ -98,6 +98,7 @@ if docker compose exec -T backend python -m tools.export_data /tmp/rollback >/de
     docker cp "$CID:/tmp/rollback/tables" "$ROLLBACK/tables" >/dev/null 2>&1
     docker cp "$CID:/tmp/rollback/meta.json" "$ROLLBACK/meta.json" >/dev/null 2>&1
     docker cp "$CID:/tmp/rollback/uploads.tar.gz" "$ROLLBACK/uploads.tar.gz" >/dev/null 2>&1
+    docker cp "$CID:/tmp/rollback/chat-files.tar.gz" "$ROLLBACK/chat-files.tar.gz" >/dev/null 2>&1
     docker compose exec -T backend rm -rf /tmp/rollback >/dev/null 2>&1
     ok "回滚点已存到 $(basename "$ROLLBACK")"
     echo "        导错了可以退回去：sudo bash scripts/data-import.sh $ROLLBACK"

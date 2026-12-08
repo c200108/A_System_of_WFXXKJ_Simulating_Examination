@@ -33,6 +33,7 @@ class NavBar extends LinearLayout {
     private final List<ImageView> icons = new ArrayList<>();
     private final List<TextView> labels = new ArrayList<>();
     private final List<View> pills = new ArrayList<>();
+    private final List<TextView> badges = new ArrayList<>();
 
     NavBar(Context c, List<TabSpec> tabs, boolean rail, OnTab onTab) {
         super(c);
@@ -57,12 +58,22 @@ class NavBar extends LinearLayout {
             FrameLayout iconBox = new FrameLayout(c);
             View pill = new View(c);
             pill.setBackground(V.round(c, p.primarySoft, 16));
-            // 5.1.2 起底部六个标签（多了 API），360dp 宽的手机一格只有 60dp，选中底块收到 52dp 才放得下
-            iconBox.addView(pill, new FrameLayout.LayoutParams(Ui.dp(c, 52), Ui.dp(c, 32), Gravity.CENTER));
+            // 5.4.0 起底部七个标签（多了通讯），360dp 宽的手机一格只有 51dp，选中底块收到 46dp 才放得下
+            int pillW = !rail && tabs.size() >= 7 ? 46 : 52;
+            iconBox.addView(pill, new FrameLayout.LayoutParams(Ui.dp(c, pillW), Ui.dp(c, 32), Gravity.CENTER));
             ImageView iv = new ImageView(c);
             iv.setImageResource(t.icon);
             iconBox.addView(iv, new FrameLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24), Gravity.CENTER));
-            item.addView(iconBox, new LayoutParams(Ui.dp(c, 56), Ui.dp(c, 32)));
+            // 右上角未读数（通讯）
+            TextView badge = V.badge(c, 0);
+            badge.setVisibility(GONE);
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(V.WRAP, V.WRAP, Gravity.TOP | Gravity.END);
+            blp.topMargin = -Ui.dp(c, 4);
+            iconBox.setClipChildren(false);
+            iconBox.addView(badge, blp);
+            badges.add(badge);
+            item.setClipChildren(false);
+            item.addView(iconBox, new LayoutParams(Ui.dp(c, 48), Ui.dp(c, 32)));
             TextView label = new TextView(c);
             label.setText(t.title);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -80,6 +91,16 @@ class NavBar extends LinearLayout {
             icons.add(iv);
             labels.add(label);
             pills.add(pill);
+        }
+    }
+
+    /** 标签右上角的数字，0 不显示 */
+    void setBadge(String key, int n) {
+        for (int i = 0; i < tabs.size(); i++) {
+            if (!tabs.get(i).key.equals(key)) continue;
+            TextView b = badges.get(i);
+            b.setVisibility(n > 0 ? VISIBLE : GONE);
+            b.setText(n > 99 ? "99+" : String.valueOf(n));
         }
     }
 

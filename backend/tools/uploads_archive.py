@@ -34,6 +34,9 @@ import tarfile
 import zipfile
 
 NAMES = ("uploads.tar.gz", "uploads.zip")
+# 实时通讯的聊天文件（2.36.0）：服务器上放在云盘目录里，不在 uploads 下，单独打一个包
+CHAT_NAME = "chat-files.tar.gz"
+CHAT_SKIP = (".thumbs", ".uploads")
 
 
 def find(folder):
@@ -45,13 +48,16 @@ def find(folder):
     return None
 
 
-def pack(src_dir, out_file):
-    """把 src_dir 整个打成 tar.gz。返回 (文件数, 字节数)。src_dir 不存在就打个空包。"""
+def pack(src_dir, out_file, skip=()):
+    """把 src_dir 整个打成 tar.gz。返回 (文件数, 字节数)。src_dir 不存在就打个空包。
+
+    skip：不打进去的子目录名（比如聊天文件的缩略图、传了一半的分片），任何一层遇到都跳过。
+    """
     n = size = 0
     with tarfile.open(out_file, "w:gz", format=tarfile.PAX_FORMAT) as tar:
         if os.path.isdir(src_dir):
             for root, dirs, files in os.walk(src_dir):
-                dirs.sort()
+                dirs[:] = sorted(d for d in dirs if d not in skip)
                 for name in sorted(files):
                     path = os.path.join(root, name)
                     rel = os.path.relpath(path, src_dir).replace(os.sep, "/")
