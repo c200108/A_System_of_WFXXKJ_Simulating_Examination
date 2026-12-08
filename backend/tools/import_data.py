@@ -60,6 +60,7 @@ exam_submissions 先于 exams 导入就会失败。
 
 import json
 import os
+import shutil
 import sys
 import unicodedata
 from datetime import datetime
@@ -383,12 +384,38 @@ def main() -> int:
     if archive:
         wrote = uploads_archive.unpack(archive, settings.upload_dir)
         print(f"\n[导入] 配图已还原：写入 {wrote} 个文件（内容相同的跳过），本机原有的一个没删")
+    _restore_chat_files(src)
 
     if bad:
         print(f"\n[导入] 有 {bad} 张表行数对不上，别直接投入使用，先查清楚。")
         return 1
     print(f"\n[导入] 全部对得上，共 {sum(done.values())} 行。")
     return 0
+
+
+def _restore_chat_files(src):
+    """聊天文件（2.36.0）：备份里单独的 chat-files.tar.gz 解到本机放聊天文件的地方；
+    机房版的备份里聊天文件在 uploads/chat-files 下，本机（服务器）放在云盘目录的话就挪过去。"""
+    from app.services import chat as chat_
+
+    store = chat_.store_dir()
+    pack = os.path.join(src, uploads_archive.CHAT_NAME)
+    if os.path.isfile(pack):
+        wrote = uploads_archive.unpack(pack, store)
+        print(f"[导入] 聊天文件已还原：写入 {wrote} 个文件")
+    legacy = os.path.join(settings.upload_dir, "chat-files")
+    if os.path.isdir(legacy) and os.path.abspath(legacy) != os.path.abspath(store):
+        moved = 0
+        for root, _dirs, files in os.walk(legacy):
+            for name in files:
+                rel = os.path.relpath(os.path.join(root, name), legacy)
+                target = os.path.join(store, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                if not os.path.exists(target):
+                    shutil.move(os.path.join(root, name), target)
+                    moved += 1
+        if moved:
+            print(f"[导入] 聊天文件 {moved} 个从 uploads/chat-files 挪到了 {store}")
 
 
 if __name__ == "__main__":

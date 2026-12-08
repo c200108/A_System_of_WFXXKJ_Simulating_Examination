@@ -97,6 +97,11 @@ public final class Http {
         throw new ApiException(0, "服务器返回的内容看不懂，请确认服务器版本");
     }
 
+    /** PUT 一段原始字节（聊天文件的一个分片） */
+    public static Object putBytes(String path, byte[] data) throws ApiException {
+        return json("PUT", path, null, data);
+    }
+
     /** 通用请求，返回解析好的 JSON（JSONObject / JSONArray / String / Number / Boolean / null） */
     public static Object json(String method, String path, Params query, Object body) throws ApiException {
         Response r = send(method, path, query, body, null, true);
@@ -241,6 +246,10 @@ public final class Http {
                 if (body instanceof Params) {
                     bytes = ((Params) body).encode().getBytes(StandardCharsets.UTF_8);
                     type = "application/x-www-form-urlencoded";
+                } else if (body instanceof byte[]) {
+                    // 原始字节（聊天文件分片上传）
+                    bytes = (byte[]) body;
+                    type = "application/octet-stream";
                 } else {
                     bytes = String.valueOf(body).getBytes(StandardCharsets.UTF_8);
                     type = "application/json; charset=utf-8";

@@ -125,7 +125,7 @@ async def editor_callback(request: Request, t: str = Query(...), db: Session = D
     if not real or not os.path.isfile(real) or acc is None or acc.quota_mb <= 0:
         return {"error": 1}
     old = os.path.getsize(real)
-    room = acc.quota_mb * cloud.MB - cloud.measure(cloud.folder_path(acc)) + old   # 换掉旧文件后最多能有多大
+    room = acc.quota_mb * cloud.MB - cloud.usage(db, acc) + old   # 换掉旧文件后最多能有多大
     try:
         data = office.download(info.get("url") or "", max(room, 0))
     except Exception:                     # noqa: BLE001  太大、下载不了
@@ -136,6 +136,6 @@ async def editor_callback(request: Request, t: str = Query(...), db: Session = D
         if everyone - old + len(data) > total * cloud.MB:
             return {"error": 1}
     office.write_back(real, data)
-    acc.used_bytes = cloud.measure(cloud.folder_path(acc))
+    acc.used_bytes = cloud.usage(db, acc)
     db.commit()
     return {"error": 0}

@@ -97,6 +97,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
     # 2.35.0：最近一次登录成功的时间（v2 界面「我的账号」登录记录、账号列表用）
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # 2.36.0 实时通讯：头像（uploads/avatars/ 下的文件名，空 = 用姓名首字）和个人简介
+    avatar: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    bio: Mapped[str] = mapped_column(String(255), default="", server_default="")
 
     classes: Mapped[list["SchoolClass"]] = relationship(
         back_populates="owner", lazy="selectin"
@@ -945,3 +948,114 @@ class DataRecordItem(Base):
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+# ================================================================ 实时通讯（2.36.0）
+# 教师之间的私聊、群聊、只读频道。怎么串起来的见 services/chat.py 开头。
+class ChatConversation(Base):
+    """一个会话：direct 私聊（两个人）/ group 群聊 / channel 只读频道（只有群主、管理员能发）。"""
+
+    __tablename__ = "chat_conversations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(8), default="group")
+    name: Mapped[str] = mapped_column(String(64), default="")
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # 私聊的两个人：「小 id:大 id」，同一对人只有一个私聊会话
+    direct_key: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True)
+    last_msg_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now(), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+
+
+class ChatMember(Base):
+    """会话成员：角色（owner 群主 / admin 管理员 / member 成员）和本人的置顶、免打扰、读到哪一条。"""
+
+    __tablename__ = "chat_members"
+    __table_args__ = (UniqueConstraint("conv_id", "user_id", name="uq_chat_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conv_id: Mapped[int] = mapped_column(ForeignKey("chat_conversations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(8), default="member")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    muted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    last_read_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+
+
+class ChatBlob(Base):
+    """聊天里的一个文件。按内容（sha256）只存一份：同一个文件谁再发都是秒传，指向同一个 blob。
+
+    占的是第一个上传它的人（uploader_id）的云盘空间。文件在 services/chat.py 的 store_dir() 下。
+    """
+
+    __tablename__ = "chat_blobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    size: Mapped[int] = mapped_column(BigInteger, default=0)
+    uploader_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now(), index=True)
+
+
+class ChatMessage(Base):
+    """一条消息。kind：text 文字（含表情）/ image 图片 / file 文件 / system 系统提示（建群、入群…）。"""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_msg_conv", "conv_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conv_id: Mapped[int] = mapped_column(ForeignKey("chat_conversations.id", ondelete="CASCADE"))
+    sender_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(8), default="text")
+    content: Mapped[str] = mapped_column(LONG_TEXT, default="")
+    blob_id: Mapped[int | None] = mapped_column(ForeignKey("chat_blobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    file_name: Mapped[str] = mapped_column(String(255), default="")
+    reply_to_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forward_from: Mapped[str] = mapped_column(String(64), default="")     # 转发来的：原发送人姓名
+    mentions: Mapped[str] = mapped_column(String(512), default="")        # @ 了谁：逗号分隔的用户 id
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    recalled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now(), index=True)
+
+
+class ChatHidden(Base):
+    """「删除消息」只对自己隐藏：记一行，别人照样看得到。"""
+
+    __tablename__ = "chat_hidden"
+
+    message_id: Mapped[int] = mapped_column(ForeignKey("chat_messages.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
+class ChatUpload(Base):
+    """大文件分片上传：每片单独存一个文件（收到哪几片看目录就知道），传到一半断了下次接着传没收到的（断点续传）。"""
+
+    __tablename__ = "chat_uploads"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    size: Mapped[int] = mapped_column(BigInteger, default=0)
+    chunk_size: Mapped[int] = mapped_column(Integer, default=0)
+    name: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+
+
+class ChatEvent(Base):
+    """实时推送的事件流水：新消息、撤回、已读……
+
+    后端开了几个工作进程，A 进程上收到的消息要推给连在 B 进程上的人：
+    每个进程每 0.5 秒读一次新事件，推给连在自己身上的人（services/chat_hub.py）。保留 1 天。
+    conv_id 有值 = 推给这个会话的全部成员；user_id 有值 = 只推给这个人（他的几台设备）。
+    """
+
+    __tablename__ = "chat_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conv_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    type: Mapped[str] = mapped_column(String(16))
+    payload: Mapped[str] = mapped_column(LONG_TEXT, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now(), index=True)

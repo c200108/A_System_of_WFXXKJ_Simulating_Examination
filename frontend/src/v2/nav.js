@@ -17,7 +17,9 @@ export const NAV = [
       { key: 'paper', icon: 'paper', label: '组卷', to: '/js/paper', need: 'user' },
       { key: 'bank', icon: 'bank', label: '题库', to: '/js/bank', need: 'user' },
       { key: 'exams', icon: 'exam', label: '考试', to: '/js/exams', need: 'user' },
-      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/typing', need: 'user' }
+      { key: 'typing', icon: 'key', label: '打字学情', to: '/js/typing', need: 'user' },
+      // 2.36.0 实时通讯：教师之间私聊、群聊、只读频道，互传文件
+      { key: 'chat', icon: 'msg', label: '实时通讯', to: '/js/chat', need: 'user' }
     ]
   },
   {
@@ -54,6 +56,7 @@ const HEADS = [
   ['/js/paper', '教学', '组卷', '按大题设好题量和分值，抽题生成试卷，可存档、导出。'],
   ['/js/bank', '教学', '题库', '全校共用的题目：筛选、编辑、停用，组卷时从这里抽题。'],
   ['/js/typing', '教学', '打字学情', '学生打字练习的成绩排名和正确率分布。'],
+  ['/js/chat', '教学', '实时通讯', '教师之间私聊、群聊和只读频道，可互传文件；文件存入个人云盘空间，随时下载。'],
   ['/js/exams', '教学', '考试', '把存档的试卷发布成考试，学生打开链接直接答题，判分在服务器上做，成绩自动汇总。'],
   ['/js/classes', '班级与学生', '班级', '班级决定谁能给谁发考试：老师只能给自己名下的班发，管理员发的考试全体学生都收得到。'],
   ['/js/students/', '班级与学生', '学生学情', '这名学生的考试和打字记录。'],

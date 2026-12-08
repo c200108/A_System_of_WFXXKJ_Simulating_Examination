@@ -190,5 +190,16 @@ def test_后端地址变量和resolver在每个server都include的base_conf里()
 
 def test_转给后端的地方都用变量():
     text = _text()
-    assert text.count("proxy_pass $backend_upstream;") == 4  # /api/system/、/api/、/uploads/、/docs
+    # /api/system/、/api/chat/ws、/api/chat/、/api/、/uploads/、/docs
+    assert text.count("proxy_pass $backend_upstream;") == 6
     assert "proxy_pass $backend_upstream;" in text.split("location ^~ /uploads/", 1)[1].split("}", 1)[0]
+
+
+def test_实时通讯的websocket带升级头_前缀带脱字符():
+    text = _text()
+    block = text.split("location ^~ /api/chat/ws", 1)[1].split("}", 1)[0]
+    assert "proxy_set_header Upgrade $http_upgrade;" in block
+    assert 'proxy_set_header Connection "upgrade";' in block
+    assert "proxy_http_version 1.1;" in block
+    # 要排在 /api/chat/ 前面也无所谓（都是 ^~ 前缀，取最长的那条），但两条都得有
+    assert "location ^~ /api/chat/ {" in text

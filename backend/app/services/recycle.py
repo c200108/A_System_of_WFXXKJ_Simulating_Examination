@@ -45,10 +45,13 @@ KIND_NAMES = {
     "student": "学生", "class": "班级", "typing_record": "打字成绩", "typing_text": "练习文本",
     "typing_theme": "打字主题",
     "sim": "仿真任务", "feedback": "反馈", "data_api": "API", "data_record": "API 数据",
+    "chat_conv": "聊天会话", "chat_file": "聊天文件",
 }
 
 # 这些表的东西不进快照：用户账号从来不在这里删（只停用），限流计数、本机状态是临时数据
-SKIP_TABLES = {"users", "rate_hits", "app_meta", "recycle_items", "typing_sessions", "client_online"}
+# chat_events 是推送流水、chat_uploads 是传了一半的分片：都是临时数据
+SKIP_TABLES = {"users", "rate_hits", "app_meta", "recycle_items", "typing_sessions", "client_online",
+               "chat_events", "chat_uploads"}
 
 
 # ---------------------------------------------------------------- 值的存取
@@ -216,7 +219,12 @@ def restore(db: Session, item: RecycleItem) -> dict:
 
 # ---------------------------------------------------------------- 过期清理
 def _drop_files(data: dict) -> None:
-    """班级座次表这类磁盘文件：彻底删除时一起删掉。"""
+    """班级座次表、聊天文件这类磁盘文件：彻底删除时一起删掉。"""
+    shas = [str(r.get("sha256") or "") for r in (data.get("rows") or {}).get("chat_blobs") or []]
+    if shas:
+        from . import chat
+
+        chat.drop_blob_files(shas)
     for row in (data.get("rows") or {}).get("classes") or []:
         name = str(row.get("seat_file") or "")
         if name:

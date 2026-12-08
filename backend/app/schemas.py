@@ -29,6 +29,8 @@ class UserOut(ORMModel):
     last_login_at: datetime | None = None
     # 部署时建的那个系统管理员（ADMIN_USERNAME）：只有它能备份还原、一键更新
     is_root: bool = False
+    avatar: str = ""                   # 2.36.0：头像文件名（/uploads/avatars/ 下），空 = 姓名首字
+    bio: str = ""
 
 
 class UserCreate(BaseModel):
@@ -63,11 +65,12 @@ class UserUpdate(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    """老师改自己的资料。只有这三项 —— 用户名、角色、启停都得管理员来。"""
+    """老师改自己的资料。只有这几项 —— 用户名、角色、启停都得管理员来。"""
 
     name: str | None = Field(default=None, max_length=64)
     grade_class: str | None = Field(default=None, max_length=128)
     contact: str | None = Field(default=None, max_length=64)
+    bio: str | None = Field(default=None, max_length=255)      # 2.36.0 个人简介（通讯录里显示）
 
 
 class PasswordChange(BaseModel):
