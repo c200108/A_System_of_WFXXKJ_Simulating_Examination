@@ -221,6 +221,10 @@ function onUserCommand(cmd) {
           <V2Icon :name="folded && !narrow ? 'unfold' : 'fold'" />
           <span v-show="showLabels" class="v2-nl">收起导航</span>
         </button>
+        <!-- 深浅色切换：放在「收起导航」右边，侧栏收起时不显示 -->
+        <button v-show="showLabels" type="button" class="v2-ib v2-theme" :title="dark ? '切换到浅色' : '切换到深色'" @click="toggleTheme">
+          <V2Icon :name="dark ? 'sun' : 'moon'" :size="19" />
+        </button>
       </div>
     </aside>
 
@@ -245,9 +249,6 @@ function onUserCommand(cmd) {
           <V2Icon name="cloud" :size="19" /><span>个人云盘</span>
         </button>
         <V2Bell v-if="user" />
-        <button type="button" class="v2-ib" :title="dark ? '切换到浅色' : '切换到深色'" @click="toggleTheme">
-          <V2Icon :name="dark ? 'sun' : 'moon'" :size="19" />
-        </button>
         <span class="v2-vsep" />
         <el-dropdown v-if="user" trigger="click" @command="onUserCommand">
           <span class="v2-who">

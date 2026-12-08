@@ -166,10 +166,10 @@ async function savePassword() {
       <div class="v2-card-h"><h3>登录记录</h3><span class="sub">最近 10 次</span></div>
       <div class="v2-card-b">
         <el-table :data="logs" empty-text="还没有登录记录">
-          <el-table-column label="时间" width="160"><template #default="{ row }">{{ fmt(row.at) }}</template></el-table-column>
-          <el-table-column label="IP" prop="ip" width="180" />
+          <el-table-column label="时间" min-width="160"><template #default="{ row }">{{ fmt(row.at) }}</template></el-table-column>
+          <el-table-column label="IP" prop="ip" min-width="180" />
           <el-table-column label="设备" prop="device" min-width="200" />
-          <el-table-column label="结果" width="100">
+          <el-table-column label="结果" min-width="100">
             <template #default="{ row }">
               <span class="v2-dot" :class="{ bad: !row.ok }">{{ row.ok ? '成功' : '密码错误' }}</span>
             </template>

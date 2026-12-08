@@ -254,32 +254,32 @@ const when = t => String(t || '').replace('T', ' ').slice(0, 16)
         @sort-change="onSort"
       >
         <el-table-column type="selection" width="46" />
-        <el-table-column prop="student_name" label="姓名" width="110" sortable="custom">
+        <el-table-column prop="student_name" label="姓名" min-width="110" sortable="custom">
           <template #default="{ row }"><b>{{ row.student_name }}</b></template>
         </el-table-column>
         <el-table-column prop="student_class" label="班级" min-width="110" sortable="custom" show-overflow-tooltip />
-        <el-table-column label="模块" width="96">
+        <el-table-column label="模块" min-width="96">
           <template #default="{ row }">{{ row.module }}打字</template>
         </el-table-column>
-        <el-table-column prop="difficulty" label="难度" width="70" />
-        <el-table-column prop="speed" label="速度" width="100" sortable="custom">
+        <el-table-column prop="difficulty" label="难度" min-width="70" />
+        <el-table-column prop="speed" label="速度" min-width="100" sortable="custom">
           <template #default="{ row }">
             <template v-if="row.module === '键盘'">—</template>
             <template v-else><b>{{ row.speed }}</b><small class="u"> 字/分</small></template>
           </template>
         </el-table-column>
-        <el-table-column prop="accuracy" label="正确率" width="96" sortable="custom">
+        <el-table-column prop="accuracy" label="正确率" min-width="96" sortable="custom">
           <template #default="{ row }">
             <b :class="row.accuracy >= 95 ? 'ok' : row.accuracy >= 80 ? '' : 'no'">{{ row.accuracy }}%</b>
           </template>
         </el-table-column>
-        <el-table-column prop="duration" label="用时" width="86" sortable="custom">
+        <el-table-column prop="duration" label="用时" min-width="86" sortable="custom">
           <template #default="{ row }">{{ fmt(row.duration) }}</template>
         </el-table-column>
-        <el-table-column prop="stars" label="评价" width="90" sortable="custom">
+        <el-table-column prop="stars" label="评价" min-width="90" sortable="custom">
           <template #default="{ row }"><span class="stars">{{ '★'.repeat(row.stars) || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="created_at" label="时间" width="150" sortable="custom">
+        <el-table-column prop="created_at" label="时间" min-width="150" sortable="custom">
           <template #default="{ row }"><span class="u">{{ when(row.created_at) }}</span></template>
         </el-table-column>
         <el-table-column label="操作" width="70" fixed="right">

@@ -431,24 +431,24 @@ function signed(v) {
         <section class="card">
           <h2>学生名单</h2>
           <el-table :data="data.ranking" size="small" border max-height="520">
-            <el-table-column prop="rank" label="名次" width="70" sortable />
-            <el-table-column prop="name" label="姓名" width="100" />
+            <el-table-column prop="rank" label="名次" min-width="70" sortable />
+            <el-table-column prop="name" label="姓名" min-width="100" />
             <el-table-column prop="class" label="班级" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="count" label="练习次数" width="96" sortable />
-            <el-table-column v-if="speedy" prop="best_speed" label="最快" width="80" sortable />
-            <el-table-column v-if="speedy" prop="avg_speed" label="平均速度" width="96" sortable />
-            <el-table-column prop="avg_accuracy" label="正确率" width="90" sortable>
+            <el-table-column prop="count" label="练习次数" min-width="96" sortable />
+            <el-table-column v-if="speedy" prop="best_speed" label="最快" min-width="80" sortable />
+            <el-table-column v-if="speedy" prop="avg_speed" label="平均速度" min-width="96" sortable />
+            <el-table-column prop="avg_accuracy" label="正确率" min-width="90" sortable>
               <template #default="{ row }">{{ row.avg_accuracy }}%</template>
             </el-table-column>
-            <el-table-column prop="reach_rate" label="达标率" width="90" sortable>
+            <el-table-column prop="reach_rate" label="达标率" min-width="90" sortable>
               <template #default="{ row }">{{ row.reach_rate }}%</template>
             </el-table-column>
-            <el-table-column prop="progress" label="进步" width="84" sortable :sort-by="r => r.progress ?? -9999">
+            <el-table-column prop="progress" label="进步" min-width="84" sortable :sort-by="r => r.progress ?? -9999">
               <template #default="{ row }">
                 <span :class="row.progress > 0 ? 'ok' : row.progress < 0 ? 'no' : ''">{{ signed(row.progress) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="last_at" label="最近一次" width="140" sortable />
+            <el-table-column prop="last_at" label="最近一次" min-width="140" sortable />
           </el-table>
           <p class="note">进步：这段时间里最后 3 次的平均{{ speedy ? '速度' : '正确率' }}减最初 3 次的，练满 4 次才算。</p>
         </section>
