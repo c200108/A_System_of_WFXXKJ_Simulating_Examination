@@ -72,9 +72,21 @@ def test_exe旁边已有设置文件时仍然用它(tmp_path, monkeypatch):
 
     assert store.config_path().parent != beside          # 没有那份就走新位置
     (beside / store.CONFIG_NAME).write_text(
-        '{"server": "10.0.0.9:8000"}', encoding="utf-8")
+        '{"server": "10.0.0.9:8000", "server_v": 2}', encoding="utf-8")
     assert store.config_path() == beside / store.CONFIG_NAME
     assert store.remembered_server() == "10.0.0.9:8000"
+
+
+def test_old_remembered_server_without_marker_is_ignored(tmp_path, monkeypatch):
+    """4.19.1：4.14 及以前的 exe 烤着开发者服务器地址，登录一次就存进了设置文件，
+    之后换成不带地址的新版，地址栏还被它填上。没有 server_v 标记的老记录不认，地址栏空白。"""
+    monkeypatch.setattr(store, "here", lambda: tmp_path / "nowhere")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    store.save_config(server="203.0.113.10:8080")          # 老版本存的，没有标记
+    assert store.remembered_server() == ""
+    store.remember_server("203.0.113.20:8080", last_class="1班")   # 新版登录成功后存的
+    assert store.remembered_server() == "203.0.113.20:8080"
+    assert store.load_config()["last_class"] == "1班"
 
 
 # ================================================================ ② 地址跟着 exe 走

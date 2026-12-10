@@ -444,3 +444,65 @@ def test_要求标题1的只认标题1():
 
     assert sim.same_style("标题 1", "标题1")
     assert not sim.same_style("标题", "标题1"), "明确要求「标题1」时，Title 样式不算"
+
+
+# ================================================================ 归类错误的移到最合适的文件夹（2.36.2）
+WIN02_FULL = WIN02 + "\n（5）将“冰上项目”文件夹中归类错误的比赛项目移动到最合适的文件夹中。"
+
+
+def _do(fs: dict, *ops) -> dict:
+    """在考场文件上照着做几步：("copy"|"move"|"rename"|"delete", 源, 目标)。"""
+    fs = {k: dict(v) for k, v in fs.items()}
+    for op, a, *b in ops:
+        if op == "new":
+            fs[a] = {"type": "file", "content": b[0] if b else ""}
+        elif op == "copy":
+            fs[b[0]] = dict(fs[a])
+        elif op in ("move", "rename"):
+            fs[b[0]] = fs.pop(a)
+        elif op == "delete":
+            fs.pop(a)
+    return {"fs": fs, "recycle": {}}
+
+
+def test_归类错误的项目_考场里铺了放错的和该去的文件夹():
+    from app.services import sim
+
+    got = sim_of(WIN02_FULL)
+    fs = got["env"]["fs"]
+    b = "C:/EXAM/win02"
+    assert fs[f"{b}/雪上项目"]["type"] == "dir", "放错的该去的文件夹得在"
+    assert f"{b}/冰上项目/高山滑雪.txt" in fs, "冰上项目里得有一个放错的雪上项目"
+    assert f"{b}/冰上项目/短道速滑.txt" in fs and f"{b}/冰上项目/花样滑冰.txt" in fs
+    assert not got.get("todo"), got.get("todo")
+
+    right = _do(fs,
+                ("new", f"{b}/会徽/冬梦.txt", "北京冬奥会会徽"),
+                ("rename", f"{b}/吉祥物.jpg", f"{b}/冰墩墩.jpg"),
+                ("delete", f"{b}/赛区/示例图片.jpg"),
+                ("copy", f"{b}/新增项目.txt", f"{b}/冰上项目/新增项目.txt"),
+                ("move", f"{b}/冰上项目/高山滑雪.txt", f"{b}/雪上项目/高山滑雪.txt"))
+    r = sim.run_checks("win", got["checks"], right)
+    assert r["score"] == r["full"], [x for x in r["results"] if not x["ok"]]
+
+    # 错法一：把第 4 小题复制进来的「新增项目.txt」当成放错的挪走了 —— 第 4 小题丢分，第 5 小题不得分
+    wrong1 = _do(fs,
+                 ("copy", f"{b}/新增项目.txt", f"{b}/冰上项目/新增项目.txt"),
+                 ("move", f"{b}/冰上项目/新增项目.txt", f"{b}/雪上项目/新增项目.txt"))
+    r1 = {x["desc"]: x["ok"] for x in sim.run_checks("win", got["checks"], wrong1)["results"]}
+    assert not r1["把「新增项目.txt」复制到「冰上项目」"]
+    assert not r1["把放错的「高山滑雪.txt」移到「雪上项目」"]
+
+    # 错法二：把放对的「短道速滑」也挪走了
+    wrong2 = _do(fs,
+                 ("move", f"{b}/冰上项目/高山滑雪.txt", f"{b}/雪上项目/高山滑雪.txt"),
+                 ("move", f"{b}/冰上项目/短道速滑.txt", f"{b}/雪上项目/短道速滑.txt"))
+    r2 = {x["desc"]: x["ok"] for x in sim.run_checks("win", got["checks"], wrong2)["results"]}
+    assert r2["把放错的「高山滑雪.txt」移到「雪上项目」"]
+    assert not r2["「冰上项目」里放对的「短道速滑.txt」没被挪走"]
+
+
+def test_不认识的分类照旧不判():
+    got = sim_of(WIN02 + "\n（5）将“某某资料”文件夹中归类错误的文件移动到最合适的文件夹中。")
+    assert not any("某某资料" in c["desc"] for c in got["checks"]), "不认识的分类不瞎判"
+    assert not any("最合适" in p for p in got["env"]["fs"]), "不铺叫「最合适」的文件夹"

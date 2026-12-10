@@ -214,10 +214,68 @@ def _join(*parts: str) -> str:
 VAGUE = re.compile(r"^(?:对应|相应|合适|最合适|恰当|正确|该|所属)的?$")
 
 
+# 「把 X 文件夹里归类错误的移到最合适的文件夹」要用的分类：同一组里的几个文件夹互为
+# 「最合适的去处」。每类列几个**一看就知道归哪儿**的成员（学生要能凭常识判断）。
+# 第一个成员是放错时铺进别的文件夹的那一个，后两个是放对了作陪衬的。
+MISFILED_GROUPS = [
+    {"冰上项目": ("冰壶", "短道速滑", "花样滑冰"),
+     "雪上项目": ("高山滑雪", "单板滑雪", "跳台滑雪")},
+    {"中国节日": ("端午节", "春节", "中秋节"),
+     "外国节日": ("圣诞节", "感恩节", "复活节")},
+    {"哺乳动物": ("海豚", "大熊猫", "老虎"),
+     "鸟类": ("企鹅", "丹顶鹤", "孔雀")},
+    {"水果": ("苹果", "香蕉", "葡萄"),
+     "蔬菜": ("白菜", "萝卜", "西红柿")},
+]
+
+
+def _misfiled(flat: str, names: list, base: str, fs: dict, checks: list) -> bool:
+    """「将"X"文件夹中归类错误的……移动到最合适的文件夹中」。
+
+    X 在 MISFILED_GROUPS 里才处理（返回 True）：在 X 里铺一个属于同组另一类 Y 的成员（放错的），
+    铺好 Y 文件夹，X、Y 各铺放对的成员。判分：放错的那个到了 Y、X 里没有它了、X 里放对的还在。
+    题干别的小问往 X 里复制进来的文件（如「新增项目.txt」）不在这几条检查里，不会被当成放错的。
+    """
+    if not re.search(r"(?:归类|分类|归档|放置|摆放)错误|放错|分错|归错", flat):
+        return False
+    if not re.search(r"(?:移动|移|放)到", flat):
+        return False
+    src = next((n for n in names if any(n in g for g in MISFILED_GROUPS)), None)
+    if not src:
+        return False
+    group = next(g for g in MISFILED_GROUPS if src in g)
+    dst = next(k for k in group if k != src)
+    wrong = group[dst][0] + ".txt"
+    fs[_join(base, src)] = {"type": "dir"}
+    fs[_join(base, dst)] = {"type": "dir"}
+    for folder, members in ((src, group[src]), (dst, group[dst])):
+        keep = members[1:] if folder == src else members[1:2]
+        for m in keep:
+            fs[_join(base, folder, m + ".txt")] = {
+                "type": "file", "content": f"{m}\n\n属于「{folder}」。\n"}
+    fs[_join(base, src, wrong)] = {
+        "type": "file", "content": f"{group[dst][0]}\n\n（考试素材）\n"}
+    stay = group[src][1] + ".txt"
+    checks.append({"desc": f"把放错的「{wrong}」移到「{dst}」", "score": 5,
+                   "assert": {"op": "exists", "path": _join(base, dst, wrong)}})
+    checks.append({"desc": f"「{src}」里不再有「{wrong}」", "score": 3,
+                   "assert": {"op": "missing", "path": _join(base, src, wrong)}})
+    checks.append({"desc": f"「{src}」里放对的「{stay}」没被挪走", "score": 2,
+                   "assert": {"op": "exists", "path": _join(base, src, stay)}})
+    return True
+
+
 def _win_item(text: str, base: str, fs: dict, checks: list, todo: list) -> None:
     """一条 Windows 操作。认得出就写进 fs/checks，认不出丢进 todo。"""
     flat = _clean(text)
     names = _quoted(flat)
+
+    # 「将"冰上项目"文件夹中归类错误的比赛项目移动到最合适的文件夹中」（2.36.2）：
+    # 认得这个分类（MISFILED_GROUPS）就铺一个放错的进去、把它该去的文件夹也铺好，
+    # 再铺两个放对的作陪衬。以前这一问落进下面的「泛指」分支，考场里那个文件夹是空的，
+    # 学生根本找不到要挪哪个。
+    if _misfiled(flat, names, base, fs, checks):
+        return
 
     # 「移动到**对应的**文件夹中」「移到**最合适的**文件夹」—— 目标是泛指，
     # 要学生自己判断该放哪儿。机器判不了这种题，硬判只会判错；更糟的是
