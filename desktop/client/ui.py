@@ -355,7 +355,7 @@ class LoginFrame(ttk.Frame):
             if err:
                 self.msg.config(text=err)
                 return
-            store.save_config(server=server, last_class=cls or None)
+            store.remember_server(server, last_class=cls or None)
             self.app.server = server
             self.app.token = got.get("access_token", "")
             self.app.student = student_of(got.get("student") or {})

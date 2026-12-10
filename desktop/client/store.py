@@ -114,7 +114,21 @@ def save_config(**kw) -> None:
 
 
 def remembered_server() -> str:
-    return str(load_config().get("server") or "")
+    """这台机器上次登录成功时用的地址。
+
+    4.19.1 起只认带 `server_v: 2` 标记的记录 —— 那是学生在新版里自己填了、而且登录成功的。
+    4.14 及以前的 exe 把开发者服务器地址烤在里面，学生一登录就存进了这台机器的设置文件；
+    之后哪怕换成不带地址的新版，地址栏也一直被那个老地址填上。没有标记的老记录一律不认。
+    """
+    got = load_config()
+    if got.get("server_v") != 2:
+        return ""
+    return str(got.get("server") or "")
+
+
+def remember_server(server: str, **kw) -> None:
+    """登录成功后记下地址（带 4.19.1 的标记，见 remembered_server）。"""
+    save_config(server=server, server_v=2, **kw)
 
 
 # ================================================================ 草稿
