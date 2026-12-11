@@ -62,7 +62,7 @@ final class ExamCard extends LinearLayout {
         LinearLayout nums = V.hbox(c);
         nSubs = num(c, nums, "交卷");
         nAvg = num(c, nums, "均分");
-        nPending = num(c, nums, "待阅");
+        nPending = num(c, nums, "待批阅");
         V.addTop(this, nums, 12);
 
         targets = V.lines(V.text(c, "", V.CAPTION), 2);

@@ -88,7 +88,7 @@ final class SubmissionListScreen extends Screen {
         search = new SearchBox(c, "搜姓名或学号");
         V.addTop(header, search, 4);
         statusRow = new ChipRow(c);
-        statusRow.setOptions(Option.pairs(S_ALL, "全部", S_PENDING, "待阅卷", S_PASS, "及格", S_FAIL, "不及格"), S_ALL);
+        statusRow.setOptions(Option.pairs(S_ALL, "全部", S_PENDING, "待批阅", S_PASS, "及格", S_FAIL, "不及格"), S_ALL);
         V.addTop(header, statusRow, 6);
         classRow = new ChipRow(c);
         classRow.setVisibility(View.GONE);
@@ -211,7 +211,7 @@ final class SubmissionListScreen extends Screen {
             shown.add(s);
         }
         statusRow.setLabel(S_ALL, "全部 " + all.size());
-        statusRow.setLabel(S_PENDING, "待阅卷 " + nPending);
+        statusRow.setLabel(S_PENDING, "待批阅 " + nPending);
         statusRow.setLabel(S_PASS, "及格 " + nPass);
         statusRow.setLabel(S_FAIL, "不及格 " + nFail);
         sortList(shown);
@@ -225,7 +225,7 @@ final class SubmissionListScreen extends Screen {
 
     private static List<Option> sortOptions() {
         return Option.pairs("score_desc", "总分从高到低", "score_asc", "总分从低到高",
-                "time_desc", "最近交卷在前", "time_asc", "最早交卷在前", "pending", "待阅卷在前", "class", "按班级、学号");
+                "time_desc", "最近交卷在前", "time_asc", "最早交卷在前", "pending", "待批阅在前", "class", "按班级、学号");
     }
 
     private void pickSort() {
@@ -354,7 +354,7 @@ final class SubmissionListScreen extends Screen {
             }
             flags.removeAllViews();
             boolean canGrade = Json.bool(s, "can_grade");
-            if (pending > 0) flags.addView(ExamUi.tag(c, "待阅 " + pending + " 题", Tone.WARNING));
+            if (pending > 0) flags.addView(ExamUi.tag(c, "待批阅 " + pending + " 题", Tone.WARNING));
             else if (Json.num(s, "subjective_total") > 0) flags.addView(ExamUi.tag(c, "已阅完", Tone.SUCCESS));
             if (!Json.str(s, "graded_by_name").isEmpty()) {
                 flags.addView(ExamUi.tag(c, Json.str(s, "graded_by_name") + " 评阅", Tone.NEUTRAL));

@@ -140,7 +140,7 @@ final class StudentInsightScreen extends Screen {
             String sub2 = Fmt.shortDateTime(Json.str(i, "submitted_at"));
             if (!Json.isNull(i, "avg")) sub2 += " · 全体平均 " + Fmt.num(Json.dbl(i, "avg"));
             if (!Json.isNull(i, "class_avg")) sub2 += " · 班级平均 " + Fmt.num(Json.dbl(i, "class_avg"));
-            if (Json.bool(i, "pending")) sub2 += " · 操作题待批";
+            if (Json.bool(i, "pending")) sub2 += " · 有题待批阅";
             card.addView(V.text(c, sub2, V.CAPTION));
             V.addTop(page, card, 8);
         }
