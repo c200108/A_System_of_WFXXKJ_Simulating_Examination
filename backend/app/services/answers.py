@@ -110,6 +110,21 @@ def check_blanks(mine: str, answer: str) -> tuple[int, int]:
     return hits, len(keys)
 
 
+def wrong_filled_blanks(mine: str, answer: str) -> int:
+    """填了内容、但没对上答案的空有几个（空着没填的不算）。答错的空要送老师复核：
+    标准答案常常写不全同义说法，学生写对了机器也可能判错。"""
+    keys = blank_keys(answer)
+    got = split_blanks(mine)
+    if not keys:
+        return 1 if (mine or "").strip() and (mine or "").strip() != (answer or "").strip() else 0
+    n = 0
+    for i, ok in enumerate(keys):
+        v = got[i] if i < len(got) else ""
+        if _norm(v) and _norm(v) not in ok:
+            n += 1
+    return n
+
+
 def judge(item: dict, mine: str, correct: str) -> tuple[bool, float]:
     """客观题判一道：返回 (全对没有, 得分比例 0~1)。correct 是 right_letter() 换算过的答案。"""
     qtype = item.get("type")

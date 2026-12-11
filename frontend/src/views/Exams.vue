@@ -444,7 +444,7 @@ async function saveManual() {
     )
     detailDlg.value = false
     await openScores(current.value)   // 成绩表里的分数立刻跟着变
-    await load()                      // 考试列表上的「待阅」也要更新
+    await load()                      // 考试列表上的「待批阅」也要更新
   } finally {
     saving.value = false
   }
@@ -500,7 +500,7 @@ const hardest = computed(() => {
       <V2Kpi label="进行中" :value="v2stats?.running" unit="场" :sub="v2stats?.pending ? `${v2stats.pending} 场未到开考时间` : '没有待开考的'" />
       <V2Kpi label="今日交卷" :value="v2stats?.today_subs" unit="份" :sub="v2todaySub"
         :tone="v2stats?.today_change == null ? '' : v2stats.today_change >= 0 ? 'up' : 'down'" />
-      <V2Kpi label="待老师复核" :value="v2stats?.ungraded" unit="份" :sub="v2stats?.ungraded ? '操作题等你评分' : '操作题全部批完'" :tone="v2stats?.ungraded ? 'down' : ''" />
+      <V2Kpi label="待批阅" :value="v2stats?.ungraded" unit="份" :sub="v2stats?.ungraded ? '有题等你批阅' : '全部判完'" :tone="v2stats?.ungraded ? 'down' : ''" />
       <V2Kpi label="全部考试" :value="v2stats?.total" unit="场" :sub="`其中 ${v2stats?.closed ?? 0} 场已关闭`" />
     </div>
     <div class="v2-card">
@@ -558,7 +558,7 @@ const hardest = computed(() => {
             <div class="e2t">
               <b>{{ row.student_count }} 人<template v-if="row.submission_count !== row.student_count"> / {{ row.submission_count }} 份</template></b>
               <small>均分 {{ row.avg_score ?? '—' }}<template v-if="row.full_score && row.avg_score !== null">/{{ row.full_score }}</template>
-                <span v-if="row.ungraded_count" class="warn"> · 待阅 {{ row.ungraded_count }}</span></small>
+                <span v-if="row.ungraded_count" class="warn"> · 待批阅 {{ row.ungraded_count }}</span></small>
             </div>
           </template>
         </el-table-column>
@@ -699,7 +699,7 @@ const hardest = computed(() => {
           </span>
         </template>
       </el-table-column>
-      <el-table-column label="待阅" width="72">
+      <el-table-column label="待批阅" width="80">
         <template #default="{ row }">
           <el-tag v-if="row.ungraded_count" size="small" type="warning" effect="dark">
             {{ row.ungraded_count }}
@@ -829,7 +829,7 @@ const hardest = computed(() => {
                 <template v-if="row.subjective_total">
                   {{ row.subjective_score }}<span class="of">/{{ row.subjective_total }}</span>
                   <!-- 批了一半也要把已给的分显示出来，只是标一下还剩几道 -->
-                  <span v-if="row.pending_manual" class="no"> 待阅{{ row.pending_manual }}</span>
+                  <span v-if="row.pending_manual" class="no"> 待批阅{{ row.pending_manual }}</span>
                 </template>
                 <span v-else class="of">无操作题</span>
               </template>
@@ -1120,9 +1120,9 @@ const hardest = computed(() => {
         这份答卷是「{{ detail.student_class || '未填班级' }}」的，不是你带的班，<b>只能查看，不能评分</b>；请该班老师批改。
       </el-alert>
       <el-alert v-else-if="manualItems.length" type="warning" :closable="false" class="hint">
-        下面带输入框的是<b>操作题</b>。按检查点判过的：<b>全部通过的已经给了满分、全部没过的给了 0 分</b>，
-        不用再管；部分通过的按比例预填了分数，看一眼没问题就保存（觉得不对可以改）。
-        没挂仿真的机器判不了，要你看着作答给分。
+        下面带输入框的是<b>要你批阅或可以改分的题</b>。按检查点判过的操作题<b>已经按通过的比例给了分</b>，
+        不用再管（觉得不对可以改）；填空题有答错的空的，已按答对的空预填了分数，看一眼学生写的对不对再保存。
+        没挂仿真的操作题机器判不了，要你看着作答给分。
         给完保存，总分自动重算，学生在「我的考试」里就能看到更新后的分数。
         留空表示<b>还没评</b>，和给 0 分不是一回事。
       </el-alert>
@@ -1131,17 +1131,21 @@ const hardest = computed(() => {
         <div class="dstem">
           {{ i + 1 }}. {{ d.stem }}
           <span v-if="d.score" class="of">（{{ d.score }} 分）</span>
-          <el-tag v-if="d.auto" size="small" type="success" effect="plain">
+          <el-tag v-if="d.auto && d.check_total" size="small" type="success" effect="plain">
             自动判分 {{ d.check_passed }}/{{ d.check_total }} 问
           </el-tag>
           <el-tag v-if="d.auto_graded" size="small" type="success">
-            {{ d.earned >= d.score ? '检查点全过，已自动给满分' : '检查点全没过，已自动给 0 分' }}
+            {{ d.earned >= d.score ? '检查点全过，已自动给满分'
+              : d.earned > 0 ? `部分检查点通过，已按比例给 ${d.earned} 分` : '检查点全没过，已自动给 0 分' }}
+          </el-tag>
+          <el-tag v-else-if="d.review && !d.graded" size="small" type="warning">
+            填空有答错的空，已按答对的空预填，待批阅
           </el-tag>
           <el-tag v-else-if="d.manual && d.auto && !d.graded" size="small" type="warning">
-            部分通过，已按比例预填，待复核
+            部分通过，已按比例预填，待批阅
           </el-tag>
           <el-tag v-else-if="d.manual" size="small" :type="manual[d.id] === undefined ? 'warning' : 'success'">
-            {{ manual[d.id] === undefined ? '待评阅' : '已给分' }}
+            {{ manual[d.id] === undefined ? '待批阅' : '已给分' }}
           </el-tag>
           <el-tag v-else-if="!d.scored" size="small" type="info">不计分</el-tag>
           <el-tag v-else-if="d.ok" size="small" type="success">✓ {{ d.earned || '' }}</el-tag>

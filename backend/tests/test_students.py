@@ -400,13 +400,9 @@ def test_review_needs_a_submission(client, auth, exam):
     assert client.get(f"/api/student/exams/{exam['id']}/review", headers=hdr).status_code == 404
 
 
-def test_review_shows_my_answers_but_not_right_or_wrong(client, auth, exam):
-    """**默认只给"我选了什么"，不给对错。**
-
-    考试常常分批考（上午一个班、下午一个班）。先考完的学生要是能看到对错，
-    题目当场就传出去了。所以对错、每题得分、正确答案一律跟着老师那个
-    「考后可看答案」开关走。
-    """
+def test_review_shows_my_answers_and_results_but_not_the_answers(client, auth, exam):
+    """答案没公开时：题目、我的作答、每题对错和得分都给（分数本来就给看），
+    **正确答案和操作题检查项不给**（4.20.0 学生端「旧试卷」：没开看答案也能回看）。"""
     hdr = _stoken(client, auth, no="20260191")
     paper = client.get(f"/api/student/exams/{exam['id']}/paper", headers=hdr).json()
     ids = [q["id"] for g in paper["groups"] for q in g["items"]]
@@ -416,15 +412,32 @@ def test_review_shows_my_answers_but_not_right_or_wrong(client, auth, exam):
     res = client.get(f"/api/student/exams/{exam['id']}/review", headers=hdr)
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["show_answer"] is False
+    assert body["show_answer"] is False and body["show_result"] is True
     assert body["score"] is not None            # 总分照给，那归 show_score 管
     rows = [q for g in body["groups"] for q in g["items"]]
     assert len(rows) == len(ids)
     mine = {q["id"]: q["mine"] for q in rows}
     assert mine[ids[0]] == "A" and mine[ids[1]] == ""
     for q in rows:
-        assert "ok" not in q and "answer" not in q and "earned" not in q, q
+        assert "ok" in q and "earned" in q, q
+        assert "answer" not in q and "checks" not in q, q
     assert '"answer"' not in res.text
+
+
+def test_review_without_scores_gives_only_my_answers(client, auth, exam):
+    """老师连分数都不给看：回看只有题目和自己的作答，对错、得分、答案都没有。"""
+    two = client.post("/api/exams",
+                      json={"paper_id": exam["paper_id"], "show_score": False, "show_answer": False},
+                      headers=auth).json()
+    hdr = _stoken(client, auth, no="20260192")
+    paper = client.get(f"/api/student/exams/{two['id']}/paper", headers=hdr).json()
+    ids = [q["id"] for g in paper["groups"] for q in g["items"]]
+    client.post(f"/api/student/exams/{two['id']}/submit",
+                json={"answers": {str(ids[0]): "A"}}, headers=hdr)
+    body = client.get(f"/api/student/exams/{two['id']}/review", headers=hdr).json()
+    assert body["show_result"] is False and body["score"] is None
+    for q in [q for g in body["groups"] for q in g["items"]]:
+        assert "ok" not in q and "answer" not in q and "earned" not in q, q
 
 
 def test_review_tells_all_once_the_teacher_opens_it(client, auth, exam):
@@ -580,3 +593,17 @@ def test_early_submit_switched_mid_exam_reaches_students(client, auth, exam):
     hdr = _stoken(client, auth, no="20260086", grade="七年级", cls="1班")
     assert client.get(f"/api/student/exams/{ex['id']}/live", headers=hdr).json()["early_submit"] is True
     assert client.get("/api/take/没有这个口令/live").status_code == 404
+
+
+def test_exam_list_and_review_give_current_rank(client, auth, exam):
+    """「旧试卷」列表和回看页给当前名次（和交卷页同一口径：全部交卷同学、每人取最高分）。"""
+    hdr = _stoken(client, auth, no="20260193")
+    paper = client.get(f"/api/student/exams/{exam['id']}/paper", headers=hdr).json()
+    ids = [q["id"] for g in paper["groups"] for q in g["items"]]
+    got = client.post(f"/api/student/exams/{exam['id']}/submit",
+                      json={"answers": {str(ids[0]): "A"}}, headers=hdr).json()
+    row = next(r for r in client.get("/api/student/exams", headers=hdr).json() if r["id"] == exam["id"])
+    assert row["rank"] and row["rank_total"] and row["rank_total"] >= row["rank"]
+    assert (row["rank"], row["rank_total"]) == (got["rank"], got["rank_total"])
+    review = client.get(f"/api/student/exams/{exam['id']}/review", headers=hdr).json()
+    assert (review["rank"], review["rank_total"]) == (row["rank"], row["rank_total"])

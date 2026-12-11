@@ -25,6 +25,7 @@ from ..deps import get_current_user
 from ..models import DataApi, DataRecord, DataRecordItem, Exam, ExamSubmission, Student, TypingRecord, User
 from ..services import dataapi as svc
 from .exams import _visible as visible_exams
+from ..services import exam as exam_svc
 from .students import _in_scope, _scope
 
 router = APIRouter(prefix="/api/students", tags=["学生学情"])
@@ -78,7 +79,7 @@ def _exams(db: Session, me: User, stu: Student) -> dict:
             "exam_id": e.id, "title": e.title, "submitted_at": me_sub.submitted_at,
             "score": me_sub.score or 0, "full": _full(me_sub), "rate": _rate(me_sub),
             "right_count": me_sub.right_count, "objective_count": me_sub.objective_count,
-            "pending": me_sub.subjective_total > 0 and me_sub.graded_at is None,
+            "pending": exam_svc.awaiting(me_sub),
             "rank": _rank(me_sub.score or 0, all_scores), "takers": len(all_scores),
             "class_rank": _rank(me_sub.score or 0, cls_scores), "class_takers": len(cls_scores),
             "avg": round(sum(all_scores) / len(all_scores), 1) if all_scores else None,

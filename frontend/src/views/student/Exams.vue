@@ -54,7 +54,7 @@ function left(e) {
   return `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
 }
 function badge(e) {
-  if (e.submitted) return e.pending_manual ? ['待评阅', 'orange'] : ['已交卷', 'green']
+  if (e.submitted) return ['已交卷', 'green']
   if (e.state === 'pending') return ['未开考', 'gray']
   return e.close_at ? ['进行中', 'blue'] : ['待作答', 'orange']
 }
@@ -95,7 +95,8 @@ function corner(e) {
           <template v-if="e.submitted">
             <span v-if="e.score !== null && e.score !== undefined" class="sc">
               <b>{{ e.score }}</b><i>{{ e.full_score ? ` / ${e.full_score} 分` : ' 分' }}</i>
-              <em v-if="e.class_rank">班内第 {{ e.class_rank }} / {{ e.class_count }}</em>
+              <em v-if="e.rank">当前第 {{ e.rank }} 名 / 共 {{ e.rank_total }} 人</em>
+              <em v-else-if="e.class_rank">班内第 {{ e.class_rank }} / {{ e.class_count }}</em>
             </span>
             <span v-else class="lf">成绩由老师统一公布</span>
           </template>
@@ -109,7 +110,7 @@ function corner(e) {
             {{ e.close_at ? '进入考试' : '开始作答' }}
           </el-button>
         </div>
-        <p v-if="e.submitted && e.pending_manual" class="wait">这是客观题得分，操作题老师批完后总分会自动更新。</p>
+        <p v-if="e.submitted && e.pending_count" class="wait">有 {{ e.pending_count }} 道题等老师批阅，批完分数会更新。</p>
       </article>
     </div>
   </div>
@@ -141,9 +142,7 @@ function corner(e) {
         <h3 class="sect">已完成<span class="cnt">{{ done.length }}</span></h3>
         <div class="grid">
           <article v-for="e in done" :key="e.id" class="card">
-            <div class="tag" :class="e.pending_manual ? 'wait' : 'ok'">
-              {{ e.pending_manual ? '待评阅' : '已交卷' }}
-            </div>
+            <div class="tag ok">已交卷</div>
             <h4>{{ e.title }}</h4>
             <div class="meta">
               <span>共 {{ e.total }} 题</span>
@@ -152,13 +151,14 @@ function corner(e) {
             <div class="foot">
               <span v-if="e.score !== null && e.score !== undefined" class="score">
                 {{ e.score }}<i v-if="e.full_score">/{{ e.full_score }} 分</i><i v-else>分</i>
+                <i v-if="e.rank" class="rk">　当前第 {{ e.rank }} 名 / 共 {{ e.rank_total }} 人</i>
               </span>
               <span v-else class="pending">成绩由老师统一公布</span>
               <el-button v-if="e.allow_retake" size="small" @click.stop="open(e)">再考一次</el-button>
             </div>
-            <!-- 操作题要老师看，先给的是客观题那一段；不写清楚学生会以为自己考砸了 -->
-            <p v-if="e.pending_manual" class="wait-note">
-              这是客观题得分，操作题老师批完后总分会自动更新。
+            <!-- 有题等老师批（判不了的操作题、答错了空的填空题）：分数是当前得分，批完自动更新 -->
+            <p v-if="e.pending_count" class="wait-note">
+              有 {{ e.pending_count }} 道题等老师批阅，批完分数会更新。
             </p>
           </article>
         </div>

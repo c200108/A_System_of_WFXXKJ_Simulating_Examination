@@ -299,7 +299,7 @@ def test_export_scores_xlsx(client, auth, exam):
     assert rows[0][3] != "得分(百分制)"
     assert rows[0][4:] == [
         "客观题得分", "客观题满分", "操作题得分", "操作题满分",
-        "待评阅", "评阅人", "答对", "客观题数", "交卷时间", "答卷用时",
+        "待批阅", "评阅人", "答对", "客观题数", "交卷时间", "答卷用时",
     ]
     assert any(r[0] == "张三" and r[3] == r[5] for r in rows[1:])
 

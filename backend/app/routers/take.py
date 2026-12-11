@@ -41,8 +41,8 @@ router = APIRouter(prefix="/api/take", tags=["学生答题"])
 def _submit_out(exam, result: dict, sub=None) -> SubmitOut:
     """交卷后给学生看什么。
 
-    操作题要老师看，所以这里先报客观题那一段，并说清还有几分等着评阅 ——
-    不说的话学生会以为自己只考了七十分。老师批完，分数在「我的考试」里自动更新。
+    能自动判的题（选择、判断、填空、给了采分点的操作题）当场判完，score 就是当前总分。
+    还有题等老师批（判不了的操作题、答错了空的填空题）时加一句小字，老师批完分数自动更新。
     """
     out = SubmitOut(submitted=True, message="交卷成功")
     if not exam.show_score:
@@ -63,11 +63,7 @@ def _submit_out(exam, result: dict, sub=None) -> SubmitOut:
     out.full_score = result["full_score"]
     out.pending_manual = result["pending_manual"]
     if result["pending_manual"]:
-        out.message = (
-            f"交卷成功。客观题 {result['objective_score']} 分已经算好，"
-            f"还有 {result['subjective_total']} 分的操作题要老师评阅，"
-            "批完后在「我的考试」里就能看到总分。"
-        )
+        out.message = f"交卷成功。有 {result['pending_manual']} 道题等老师批阅，批完分数会更新。"
     if exam.show_answer:
         out.detail = result["detail"]
     return out

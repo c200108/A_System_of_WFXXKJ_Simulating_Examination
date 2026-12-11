@@ -299,7 +299,8 @@ class StudentExamOut(BaseModel):
     objective_score: Num | None = None
     subjective_score: Num | None = None
     full_score: Num | None = None     # 卷面总分；老卷子是 None，按百分制看
-    pending_manual: bool = False      # 操作题还等着老师评阅
+    pending_manual: bool = False      # 还有题等着老师批阅
+    pending_count: int = 0            # 等老师批的题数（学生端「有 N 道题等老师批阅」）
     show_score: bool = True
     allow_retake: bool = False
     submitted_at: datetime | None = None
@@ -312,6 +313,9 @@ class StudentExamOut(BaseModel):
     close_at: datetime | None = None
     state: str = "open"               # pending / open
     class_rank: int | None = None     # 只在给看分数时有
+    # 全部交卷同学里的当前名次（和交卷页同一口径：每人取最高分）；只在给看分数时有
+    rank: int | None = None
+    rank_total: int | None = None
     class_count: int | None = None
 
 

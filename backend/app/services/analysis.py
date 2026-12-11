@@ -184,11 +184,8 @@ def analyze(items: list, subs: list, pass_score: int, scope: dict | None = None,
     summary = _stats(scores, [fulls_all[s.id] for s in subs], pass_score)
     summary["full"] = full
     # 老卷子（没设分值）操作题不计分，谈不上"待复核"
-    summary["pending"] = sum(
-        1 for s in subs
-        if (s.subjective_total or 0) > 0
-        and any(d.get("manual") and not d.get("graded") for d in details[s.id])
-    )
+    from .exam import pending_of
+    summary["pending"] = sum(1 for s in subs if pending_of(s, details[s.id]) > 0)
 
     # ---------------- 分数段：按满分切十段
     bands = []
@@ -398,6 +395,6 @@ def conclusions(r: dict, pass_score: int) -> list:
             out.append(f"两人差距最大在「{name}」：{lead['name']} 比 {lag['name']} 高 {abs(round(d, 1))} 个百分点。")
 
     if s["pending"]:
-        out.append(f"还有 {s['pending']} 份答卷的操作题等老师复核，上面的数字按当前得分算；"
+        out.append(f"还有 {s['pending']} 份答卷有题等老师批阅，上面的数字按当前得分算；"
                    "评阅完成后页面会自动刷新。")
     return out
