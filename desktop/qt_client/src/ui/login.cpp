@@ -564,16 +564,14 @@ void LoginPage::login()
     QVariant classId = classIds.value(cls);
     busy = true;
     say(QString());
-    loginBtn->setEnabled(false);
-    loginBtn->setText(QStringLiteral("正在登录…"));
+    ui::busyButton(loginBtn, QStringLiteral("正在登录…"));
     bool byName = app->nameLogin;
     ui::run<QJsonObject>(
         this,
         [=]() { return byName ? api::loginByName(server, no, pwd, classId) : api::login(server, no, pwd); },
         [this, server, cls](QJsonObject got, ui::Why why) {
             busy = false;
-            loginBtn->setEnabled(true);
-            loginBtn->setText(QStringLiteral("登录"));
+            ui::idleButton(loginBtn, QStringLiteral("登录"));
             if (!why.empty())
                 return say(why.text);
             // server_v = 2：新版登录成功时记下的地址才算数（store::rememberedServer）

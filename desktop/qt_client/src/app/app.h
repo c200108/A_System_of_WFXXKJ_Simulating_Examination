@@ -6,6 +6,7 @@
 #include "core/package.h"
 
 #include <QHash>
+#include <QJsonValue>
 #include <QJsonObject>
 #include <QPair>
 #include <QWidget>
@@ -25,6 +26,9 @@ public:
     std::shared_ptr<package::ExamPackage> pack;
     QHash<QString, QString> pictures;          // 题目配图：{包里的名字: 本地路径}
     QHash<QString, QJsonObject> typingCache;   // 打字练习取过的文本 {"模式|难度": {text, sid}}
+    // 上次从服务器取到的页面内容 {"home" / "exams" / "review:<id>" / "typingConfig": 回复}。
+    // 再点进这一页先把它摆出来，后台同时去取新的 —— 服务器慢也不用对着空白页干等
+    QHash<QString, QJsonValue> pageCache;
     QWidget *frame = nullptr;
 
     void swap(QWidget *page);

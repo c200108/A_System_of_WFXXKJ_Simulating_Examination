@@ -1,4 +1,5 @@
 #include "app/scriptrun.h"
+#include "ui/common.h"
 
 #include "app/app.h"
 #include "ui/donepage.h"
@@ -287,6 +288,26 @@ void runStep()
             } else if (QDateTime::currentMSecsSinceEpoch() > until) {
                 t->stop();
                 fail(QStringLiteral("等不到这段字"));
+            }
+        });
+        t->start();
+        return;
+    }
+    if (st.contains("idle")) {
+        // 等后台请求全回来（连续两次看都是 0 个）：页面先摆上次的内容、后台再更新时，断言前用它
+        qint64 until = QDateTime::currentMSecsSinceEpoch() + qint64(st.value("idle").toDouble(15) * 1000);
+        auto *t = new QTimer;
+        t->setInterval(100);
+        auto quiet = std::make_shared<int>(0);
+        QObject::connect(t, &QTimer::timeout, [t, until, fail, quiet]() {
+            *quiet = ui::busyCount() == 0 ? *quiet + 1 : 0;
+            if (*quiet >= 2) {
+                t->stop();
+                t->deleteLater();
+                next(g_delay);
+            } else if (QDateTime::currentMSecsSinceEpoch() > until) {
+                t->stop();
+                fail(QStringLiteral("后台请求一直没回来"));
             }
         });
         t->start();

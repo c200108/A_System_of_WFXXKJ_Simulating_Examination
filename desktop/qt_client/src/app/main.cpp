@@ -73,6 +73,7 @@ int main(int argc, char **argv)
     // 不往 exe 旁边写：答案包放到 %LOCALAPPDATA%\信息技术考试客户端\答案包
     QString out = args.out.isEmpty() ? pathutil::join(store::dataDir(), QStringLiteral("答案包")) : args.out;
     QDir().mkpath(out);
+    ui::startStallWatch();
     App w(args.root, out, args.server, nameLogin);
     w.show();
     if (!args.script.isEmpty() || !args.shot.isEmpty())

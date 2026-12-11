@@ -35,6 +35,7 @@ App::App(const QString &root, const QString &out, const QString &srv, bool byNam
 
 void App::swap(QWidget *page)
 {
+    ui::TraceScope ts(QStringLiteral("换页 ") + QString::fromLatin1(page->metaObject()->className()));
     if (frame) {
         lay->removeWidget(frame);
         frame->hide();
@@ -53,6 +54,8 @@ void App::signOut()
 {
     token.clear();
     student = {};
+    pageCache.clear();
+    typingCache.clear();
     showLogin();
 }
 
@@ -60,12 +63,17 @@ void App::startExam(std::shared_ptr<package::ExamPackage> p)
 {
     // 每场考试都是全新环境：先把上一场留下的东西连窗口一起清掉，再铺
     pack = std::move(p);
+    // 考完回来考试列表、首页的数字都会变：上次的不能再先摆出来
+    pageCache.remove(QStringLiteral("exams"));
+    pageCache.remove(QStringLiteral("home"));
     if (server.isEmpty())
         server = pack->server();
     QString why;
-    cleanup::wipe(examRoot);
-    why = snapshot::clearRoot(examRoot, true);
+    ui::TraceScope ts(QStringLiteral("进入考试（清场+铺素材+建考试页）"));
+    { ui::TraceScope t1(QStringLiteral("cleanup::wipe")); cleanup::wipe(examRoot); }
+    { ui::TraceScope t1(QStringLiteral("snapshot::clearRoot")); why = snapshot::clearRoot(examRoot, true); }
     if (why.isEmpty()) {
+        ui::TraceScope t1(QStringLiteral("铺素材+配图"));
         snapshot::markRoot(examRoot);
         pack->deployFiles(examRoot);
         // 配图摊到临时目录：它不是考场素材，混进考试文件夹会被快照拍进去

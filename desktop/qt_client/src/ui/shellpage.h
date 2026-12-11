@@ -1,4 +1,8 @@
 #pragma once
+
+#include <functional>
+
+#include <QJsonValue>
 // 登录之后的主界面，对应 client/ui.py 的 ShellFrame 和四个内容页。
 // 书卷风格：顶部一条横向导航（首页 / 考试 / 打字练习），下面是内容；打开默认停在首页。
 
@@ -43,9 +47,16 @@ public:
 protected:
     virtual void load() = 0;
     void say(const QString &text, bool bad = false);
+    void busy(const QString &text);   // 「正在加载…」带转圈
+    void clearBox();                  // 清掉卡片，重画用
+    // 取一页的内容：有上次的就先摆上次的（提示「正在更新」），取到新的、和上次不一样才重画。
+    // canRedraw 返回 false（比如正在取卷）就不重画，免得把变灰的按钮又换成能点的
+    void loadCached(const QString &key, std::function<QJsonValue()> work,
+                    std::function<void(const QJsonValue &)> show, std::function<bool()> canRedraw = {});
     QWidget *addCard(const QString &title = QString());
     QVBoxLayout *box = nullptr;   // 卡片往这里放
     QLabel *msg = nullptr;
+    QWidget *spin = nullptr;
     ShellPage *shell;
     App *app;
 };

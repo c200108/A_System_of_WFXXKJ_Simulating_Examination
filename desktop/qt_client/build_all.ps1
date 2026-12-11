@@ -1,6 +1,6 @@
 # 四个 exe 一起编：64 / 32 位 × 学号登录 / 姓名登录，拷进「发布」并改成发版用的名字。
-#   powershell -File build_all.ps1 [-Version 4.20.0]
-param([string]$Version = '4.20.0')
+#   powershell -File build_all.ps1 [-Version 4.20.2]
+param([string]$Version = '4.20.2')
 $q = $PSScriptRoot
 $rel = Join-Path $q ([string][char]0x53D1 + [char]0x5E03)   # 发布（脚本里不放中文，PS 5.1 按 ANSI 读）
 New-Item -ItemType Directory -Force $rel | Out-Null
