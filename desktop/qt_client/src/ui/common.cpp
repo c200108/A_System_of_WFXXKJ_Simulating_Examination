@@ -4,7 +4,16 @@
 
 #include "ui/theme.h"
 
+#include "core/store.h"
+
 #include <QApplication>
+#include <QIcon>
+
+#include <atomic>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QMutex>
 #include <QGraphicsDropShadowEffect>
 #include <QMetaObject>
 #include <QPainter>
@@ -15,7 +24,141 @@ namespace ui {
 
 void postToMain(QObject *ctx, std::function<void()> fn)
 {
-    QMetaObject::invokeMethod(ctx, std::move(fn), Qt::QueuedConnection);
+    // 投给 qApp 而不是 ctx：ctx 在排队期间被删掉时，Qt 会把投给它的回调连同计数一起丢掉
+    Q_UNUSED(ctx);
+    QMetaObject::invokeMethod(qApp, std::move(fn), Qt::QueuedConnection);
+}
+
+static std::atomic<int> g_busy{0};
+void busyAdd(int d) { g_busy += d; }
+int busyCount() { return g_busy.load(); }
+
+// ---------------------------------------------------------------- 转圈
+Spinner::Spinner(QWidget *parent, int size, const QColor &c)
+    : QWidget(parent), px(size), color(c.isValid() ? c : theme::PRIMARY), timer(new QTimer(this))
+{
+    setFixedSize(size, size);
+    timer->setInterval(60);
+    connect(timer, &QTimer::timeout, this, [this]() {
+        angle = (angle + 30) % 360;
+        update();
+    });
+}
+
+QPixmap Spinner::frame(int size, const QColor &color, int angle)
+{
+    qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
+    QPixmap pm(int(size * dpr), int(size * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    qreal w = qMax(1.6, size / 8.0);
+    QRectF r(w / 2 + 0.5, w / 2 + 0.5, size - w - 1, size - w - 1);
+    QColor faint = color;
+    faint.setAlpha(50);
+    p.setPen(QPen(faint, w));
+    p.drawEllipse(r);
+    p.setPen(QPen(color, w, Qt::SolidLine, Qt::RoundCap));
+    p.drawArc(r, -angle * 16, 100 * 16);
+    return pm;
+}
+
+void Spinner::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.drawPixmap(0, 0, frame(px, color, angle));
+}
+
+void Spinner::showEvent(QShowEvent *) { timer->start(); }
+void Spinner::hideEvent(QHideEvent *) { timer->stop(); }
+
+void busyButton(QPushButton *b, const QString &text)
+{
+    if (!b)
+        return;
+    if (!b->property("idleText").isValid()) {
+        b->setProperty("idleText", b->text());
+        b->setProperty("idleIcon", QVariant::fromValue(b->icon()));
+    }
+    b->setEnabled(false);
+    b->setText(QStringLiteral(" ") + text);     // 和转圈图标隔开一点
+    // 主按钮是橙底白字，转圈用白色；描边按钮用橙色
+    QColor c = b->property("kind").toString() == QLatin1String("primary") ? QColor(Qt::white) : theme::PRIMARY;
+    auto *t = b->findChild<QTimer *>(QStringLiteral("busySpin"));
+    if (!t) {
+        t = new QTimer(b);
+        t->setObjectName(QStringLiteral("busySpin"));
+        t->setInterval(60);
+        QObject::connect(t, &QTimer::timeout, b, [b, t, c]() {
+            int a = (t->property("a").toInt() + 30) % 360;
+            t->setProperty("a", a);
+            b->setIcon(QIcon(Spinner::frame(16, c, a)));
+        });
+    }
+    b->setIcon(QIcon(Spinner::frame(16, c, 0)));
+    t->start();
+}
+
+void idleButton(QPushButton *b, const QString &text)
+{
+    if (!b)
+        return;
+    if (auto *t = b->findChild<QTimer *>(QStringLiteral("busySpin")))
+        t->stop();
+    b->setText(text.isEmpty() ? b->property("idleText").toString() : text);
+    b->setIcon(b->property("idleIcon").value<QIcon>());
+    b->setProperty("idleText", QVariant());
+    b->setEnabled(true);
+}
+
+// ---------------------------------------------------------------- 临时：量耗时
+static QMutex traceLock;
+static QString lastTrace;
+
+bool tracing()
+{
+    static const bool on = !qEnvironmentVariableIsEmpty("WFXX_TRACE");
+    return on;
+}
+
+void trace(const QString &line)
+{
+    if (!tracing())
+        return;
+    QMutexLocker g(&traceLock);
+    static QFile f;
+    if (!f.isOpen()) {
+        QDir().mkpath(store::dataDir());
+        f.setFileName(QDir(store::dataDir()).filePath(QStringLiteral("耗时.log")));
+        f.open(QIODevice::Append);
+    }
+    f.write((QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz ")) + line + "\n").toUtf8());
+    f.flush();
+    lastTrace = line;
+}
+
+QString traceWhat()
+{
+    QMutexLocker g(&traceLock);
+    return lastTrace;
+}
+
+void startStallWatch()
+{
+    if (!tracing())
+        return;
+    trace(QStringLiteral("—— 启动 ——"));
+    auto *t = new QTimer(qApp);
+    auto *clock = new QElapsedTimer;
+    clock->start();
+    t->setInterval(20);
+    QObject::connect(t, &QTimer::timeout, [clock]() {
+        qint64 gap = clock->restart();
+        if (gap > 150)
+            trace(QStringLiteral("界面卡住 %1 ms（之前最后一条：%2）").arg(gap).arg(traceWhat()));
+    });
+    t->start();
 }
 
 // ---------------------------------------------------------------- 图标

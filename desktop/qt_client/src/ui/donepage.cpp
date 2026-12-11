@@ -710,8 +710,7 @@ void DonePage::resizeEvent(QResizeEvent *e)
 
 void DonePage::retryUpload()
 {
-    retryBtn->setEnabled(false);
-    retryBtn->setText(QStringLiteral("上传中…"));
+    ui::busyButton(retryBtn, QStringLiteral("上传中…"));
     App::UploadJob job = app->uploadJob();
     QString pth = path;
     struct Got {
@@ -732,8 +731,7 @@ void DonePage::retryUpload()
                          // 补传成功：换成成功的样子，彩带这时候再放
                          app->swap(new DonePage(app, path, shot, false, true, g.msg, clean, left, g.result));
                      } else {
-                         retryBtn->setEnabled(true);
-                         retryBtn->setText(QStringLiteral("重试上传"));
+                         ui::idleButton(retryBtn, QStringLiteral("重试上传"));
                          ui::warn(this, QStringLiteral("还是没传上去"), g.msg);
                      }
                  });

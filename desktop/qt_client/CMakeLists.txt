@@ -18,7 +18,7 @@ set(CMAKE_AUTORCC ON)
 
 option(NAME_LOGIN "姓名登录版" OFF)
 set(BAKED_SERVER "" CACHE STRING "打包时烤进去的教师端地址")
-set(CLIENT_VERSION "4.20.0" CACHE STRING "学生端版本号")
+set(CLIENT_VERSION "4.20.2" CACHE STRING "学生端版本号")
 set(UPDATE_URL "c200108/A_System_of_WFXXKJ_Simulating_Examination" CACHE STRING "检查更新的源（GitHub 仓库或清单地址，几个用逗号隔开）")
 set(CHANNEL "online" CACHE STRING "更新渠道 online / lan")
 

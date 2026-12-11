@@ -72,22 +72,83 @@ Page::Page(ShellPage *sh) : QWidget(sh), shell(sh), app(sh->app)
     auto *v = new QVBoxLayout(inner);
     v->setContentsMargins(36, 6, 36, 28);
     v->setSpacing(12);
+    // 提示行：转圈 + 一句话。服务器慢的时候学生看得见「还在等」，不会以为程序卡死了
+    auto *line = new QHBoxLayout;
+    line->setSpacing(8);
+    spin = new ui::Spinner(inner, 16);
+    line->addWidget(spin, 0, Qt::AlignVCenter);
     msg = ui::label(QStringLiteral("正在加载…"), 14, false, theme::TEXT2);
     msg->setWordWrap(true);
-    v->addWidget(msg);
+    line->addWidget(msg, 1);
+    v->addLayout(line);
     box = new QVBoxLayout;
     box->setSpacing(12);
     v->addLayout(box);
     v->addStretch(1);
 }
 
-void Page::start() { load(); }
+void Page::start()
+{
+    busy(QStringLiteral("正在加载…"));
+    load();
+}
 
 void Page::say(const QString &text, bool bad)
 {
+    spin->hide();
     msg->setText(text);
     msg->setStyleSheet(QStringLiteral("color:%1;").arg(theme::hex(bad ? theme::RED : theme::TEXT2)));
     msg->setVisible(!text.isEmpty());
+}
+
+void Page::busy(const QString &text)
+{
+    say(text);
+    spin->setVisible(!text.isEmpty());
+}
+
+void Page::clearBox()
+{
+    while (QLayoutItem *it = box->takeAt(0)) {
+        if (QWidget *w = it->widget()) {
+            w->hide();
+            w->deleteLater();
+        } else if (QLayout *l = it->layout()) {
+            // 子布局（成绩区之类）里的控件也一起删
+            while (QLayoutItem *c = l->takeAt(0)) {
+                if (c->widget())
+                    c->widget()->deleteLater();
+                delete c;
+            }
+        }
+        delete it;
+    }
+}
+
+void Page::loadCached(const QString &key, std::function<QJsonValue()> work,
+                      std::function<void(const QJsonValue &)> show, std::function<bool()> canRedraw)
+{
+    bool had = app->pageCache.contains(key);
+    QJsonValue old = app->pageCache.value(key);
+    if (had) {
+        show(old);
+        busy(QStringLiteral("正在更新…"));
+    }
+    ui::run<QJsonValue>(this, work, [this, key, had, old, show, canRedraw](QJsonValue got, ui::Why why) {
+        if (!why.empty()) {
+            if (had)
+                return say(QStringLiteral("%1（下面是上次取到的内容）").arg(why.text), true);
+            return say(why.text, true);
+        }
+        app->pageCache.insert(key, got);
+        say(QString());
+        if (had && got == old)
+            return;
+        if (canRedraw && !canRedraw())
+            return;
+        clearBox();
+        show(got);
+    });
 }
 
 QWidget *Page::addCard(const QString &title)
@@ -150,17 +211,26 @@ protected:
     void load() override
     {
         QString server = app->server, token = app->token;
-        ui::run<QJsonObject>(this, [=]() { return api::home(server, token); }, [this](QJsonObject got, ui::Why why) {
-            if (!why.empty())
-                return say(why.text, true);
-            say(QString());
-            showHome(got);
-        });
+        loadCached(QStringLiteral("home"), [=]() { return QJsonValue(api::home(server, token)); },
+                   [this](const QJsonValue &got) { showHome(got.toObject()); },
+                   [this]() { return !pwdBusy(); });
     }
 
 private:
+    // 改密码填了一半或正在保存：首页不重画，免得把学生敲的字清掉
+    bool pwdBusy() const
+    {
+        if (pwdBtn && !pwdBtn->isEnabled())
+            return true;
+        for (auto *e : pwd)
+            if (!e->text().isEmpty())
+                return true;
+        return false;
+    }
+
     void showHome(const QJsonObject &got)
     {
+        pwd.clear();
         QJsonObject who = got.value("student").toObject();
         box->addWidget(new Banner(s(who, "name"),
                                   QStringLiteral("学号 %1　%2").arg(s(who, "student_no"), s(who, "student_class")), this));
@@ -237,13 +307,11 @@ private:
             return tellPwd(QStringLiteral("原密码和新密码都要填"), true);
         if (nw != again)
             return tellPwd(QStringLiteral("两次输入的新密码不一致"), true);
-        pwdBtn->setEnabled(false);
-        pwdBtn->setText(QStringLiteral("保存中…"));
+        ui::busyButton(pwdBtn, QStringLiteral("保存中…"));
         QString server = app->server, token = app->token;
         ui::run<QJsonObject>(this, [=]() { return api::changePassword(server, token, old, nw); },
                              [this](QJsonObject, ui::Why why) {
-                                 pwdBtn->setEnabled(true);
-                                 pwdBtn->setText(QStringLiteral("保存新密码"));
+                                 ui::idleButton(pwdBtn, QStringLiteral("保存新密码"));
                                  if (!why.empty())
                                      return tellPwd(why.text, true);
                                  for (auto *e : pwd)
@@ -271,12 +339,9 @@ protected:
             return showList(script::demoExams());
         }
         QString server = app->server, token = app->token;
-        ui::run<QJsonArray>(this, [=]() { return api::myExams(server, token); }, [this](QJsonArray got, ui::Why why) {
-            if (!why.empty())
-                return say(why.text, true);
-            say(QString());
-            showList(got);
-        });
+        loadCached(QStringLiteral("exams"), [=]() { return QJsonValue(api::myExams(server, token)); },
+                   [this](const QJsonValue &got) { showList(got.toArray()); },
+                   [this]() { return !fetching; });
     }
 
 private:
@@ -374,7 +439,8 @@ private:
         } else if (!sub || e.value("allow_retake").toBool()) {
             auto *b = ui::button(sub ? QStringLiteral("再考一次") : QStringLiteral("开始考试"), QStringLiteral("primary"), 42, c);
             b->setMinimumWidth(124);
-            connect(b, &QPushButton::clicked, this, [this, e]() { start(e); });
+            b->setObjectName(QStringLiteral("startExam"));
+            connect(b, &QPushButton::clicked, this, [this, e, b]() { start(e, b); });
             h->addWidget(b);
         } else {
             // 交过卷就不该再有「开始考试」：换成「查看」，看自己写了什么
@@ -517,21 +583,43 @@ private:
         h->addLayout(v);
     }
 
-    void start(const QJsonObject &e)
+    // 取卷期间所有「开始考试」都变灰：连点两下会取两次卷、开两次考场
+    void start(const QJsonObject &e, QPushButton *clicked)
     {
-        say(QStringLiteral("正在取卷：%1 …").arg(s(e, "title")));
+        if (fetching)
+            return;
+        fetching = true;
+        const auto all = findChildren<QPushButton *>(QStringLiteral("startExam"));
+        for (QPushButton *b : all)
+            b == clicked ? ui::busyButton(b, QStringLiteral("正在取卷…")) : b->setEnabled(false);
+        busy(QStringLiteral("正在取卷：%1 …").arg(s(e, "title")));
         QString token = s(e, "token");
         QString dest = pathutil::join(app->outDir, QStringLiteral("考试包-%1.ekb").arg(token.left(8)));
         QString server = app->server;
         ui::run<QString>(this, [=]() { return api::fetchExam(server, token, dest); }, [this](QString path, ui::Why why) {
-            if (!why.empty())
+            auto release = [this]() {
+                fetching = false;
+                const auto all = findChildren<QPushButton *>(QStringLiteral("startExam"));
+                for (QPushButton *b : all)
+                    b->property("idleText").isValid() ? ui::idleButton(b) : b->setEnabled(true);
+            };
+            if (!why.empty()) {
+                release();
                 return say(why.text, true);
+            }
             auto pack = std::make_shared<package::ExamPackage>(path);
-            if (!pack->ok())
+            if (!pack->ok()) {
+                release();
                 return say(QStringLiteral("出错了：%1").arg(pack->error()), true);
-            app->startExam(pack);
+            }
+            app->startExam(pack);       // 成功就换成考试页，这一页跟着删掉
+            if (app->frame != shell)
+                return;
+            release();                  // 准备考场失败，还在这一页：让学生能再点
         });
     }
+
+    bool fetching = false;
 };
 
 // ================================================================ 交卷后回看
@@ -544,12 +632,8 @@ protected:
     void load() override
     {
         QString server = app->server, token = app->token, id = s(exam, "id");
-        ui::run<QJsonObject>(this, [=]() { return api::review(server, token, id); }, [this](QJsonObject got, ui::Why why) {
-            if (!why.empty())
-                return say(why.text, true);
-            say(QString());
-            showReview(got);
-        });
+        loadCached(QStringLiteral("review:") + id, [=]() { return QJsonValue(api::review(server, token, id)); },
+                   [this](const QJsonValue &got) { showReview(got.toObject()); });
     }
 
 private:
@@ -775,10 +859,25 @@ private:
     // 难度是后端配的，不在客户端写死
     void loadLevels()
     {
+        // 难度表几乎不变：取过一次就记在 App 里，再进打字页直接用，不再等这一趟
+        if (app->pageCache.contains(QStringLiteral("typingConfig")))
+            return useLevels(app->pageCache.value(QStringLiteral("typingConfig")).toObject());
+        busy(QStringLiteral("正在取练习文本…"));
+        textView->setPlainText(QStringLiteral("正在取练习文本…"));
         QString server = app->server;
         ui::run<QJsonObject>(this, [=]() { return api::typingConfig(server); }, [this](QJsonObject got, ui::Why why) {
-            if (!why.empty())
+            if (!why.empty()) {
+                textView->setPlainText(QStringLiteral("（没取到练习文本，过一会儿点右上角「刷新」再试）"));
                 return say(why.text, true);
+            }
+            app->pageCache.insert(QStringLiteral("typingConfig"), got);
+            useLevels(got);
+        });
+    }
+
+    void useLevels(const QJsonObject &got)
+    {
+        {
             QStringList levels;
             for (const auto &v : got.value("difficulties").toArray())
                 levels << v.toVariant().toString();
@@ -795,7 +894,7 @@ private:
             }
             levelBox->setCurrentIndex(i);
             fetch(false);
-        });
+        }
     }
 
     // 取练习文本（= 领一次练习会话）。fresh：点了「换一段」或者刚交完，一定去要新的
@@ -805,14 +904,22 @@ private:
         QString key = m + "|" + level;
         if (app->typingCache.contains(key) && !fresh) {
             QJsonObject kept = app->typingCache.value(key);
+            ++fetchSeq;                // 还在路上的那次作废
+            if (swapWait <= 0)
+                holdSwap(0);
             return showText(kept.value("text").toString(), QString(), kept.value("sid").toString(), keepLive);
         }
-        say(QStringLiteral("正在取练习文本…"));
+        busy(QStringLiteral("正在取练习文本…"));
         swapBtn->setEnabled(false);
+        if (passage.isEmpty())
+            textView->setPlainText(QStringLiteral("正在取练习文本…"));
+        int seq = ++fetchSeq;          // 等的时候又换了模式 / 难度：只认最后一次的回复
         QString server = app->server, token = app->token;
         QJsonObject student = app->student;
         ui::run<QJsonObject>(this, [=]() { return api::typingStart(server, m, level, student, token); },
-                             [this, fresh, keepLive, key](QJsonObject got, ui::Why why) {
+                             [this, fresh, keepLive, key, seq](QJsonObject got, ui::Why why) {
+                                 if (seq != fetchSeq)
+                                     return;
                                  if (!why.empty()) {
                                      if (!fresh)
                                          showText(QString(), QStringLiteral("（没取到练习文本，过一会儿点「换一段」再试）"));
@@ -933,7 +1040,8 @@ private:
 
     void send(const QString &sid, const QString &typed)
     {
-        submitBtn->setEnabled(false);
+        ui::busyButton(submitBtn, QStringLiteral("正在交…"));
+        app->pageCache.remove(QStringLiteral("home"));   // 首页的打字成绩会变
         QString server = app->server, token = app->token;
         ui::run<QJsonObject>(this, [=]() { return api::typingSubmit(server, sid, typed, token); },
                              [this, sid, typed](QJsonObject got, ui::Why why) {
@@ -945,13 +1053,15 @@ private:
                                      started = false;
                                      entry->setReadOnly(true);
                                      waitLeft = why.wait;
+                                     ui::idleButton(submitBtn);
+                                     submitBtn->setEnabled(false);
                                      onCountdown();
                                      countdown->start(1000);
                                      return;
                                  }
                                  frozen = false;
                                  entry->setReadOnly(false);
-                                 submitBtn->setEnabled(true);
+                                 ui::idleButton(submitBtn);
                                  if (!why.empty())
                                      return setLive(why.text, theme::RED);
                                  if (got.contains("counted") && got.value("counted").toBool(true) == false) {
@@ -1000,7 +1110,7 @@ private:
     QString passage, sessionId, synced, frozenSid, frozenText;
     double ratio = 0;
     bool started = false, syncing = false, frozen = false;
-    int swapWait = 0, waitLeft = 0;
+    int swapWait = 0, waitLeft = 0, fetchSeq = 0;
 };
 
 // ================================================================ 壳子
@@ -1109,6 +1219,7 @@ ShellPage::~ShellPage()
 
 void ShellPage::go(const QString &key, const QJsonObject &exam)
 {
+    ui::TraceScope ts(QStringLiteral("切页 ") + key);
     page = key;
     if (key == QLatin1String("review"))
         reviewing = exam.isEmpty() ? reviewing : exam;

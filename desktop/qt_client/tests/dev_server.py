@@ -57,7 +57,17 @@ def main():
     from app.seed import seed
     seed(supplement=True)
     from app.main import app
-    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
+    slow = int(os.environ.get("QT_DEV_SLOW_MS") or 0)
+    if slow:
+        # 模拟服务器慢：学生端发的每个请求都先等一会儿（量学生端在慢服务器上会不会卡界面）
+        import asyncio
+
+        @app.middleware("http")
+        async def _slow(request, call_next):
+            if request.headers.get("x-device-id"):
+                await asyncio.sleep(slow / 1000)
+            return await call_next(request)
+    srv =uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))
     threading.Thread(target=srv.run, daemon=True).start()
     for _ in range(200):
         try:
