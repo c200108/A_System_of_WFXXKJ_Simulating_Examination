@@ -73,17 +73,16 @@ function clearSave() {
 // 防开发者工具、防脚本代答（examGuard.js）
 const { tampered } = useExamGuard()
 
-/** 交卷当场只算得出客观题那一段，标题就照实说，别让学生以为总分就这么多。 */
+/** 交卷结果的标题：当前总分（能自动判的题当场判完；有题等老师批时 message 里加一句小字）。 */
 const resultTitle = computed(() => {
   const r = result.value
   if (!r || r.score === null || r.score === undefined) return '交卷成功'
-  if (r.full_score && r.pending_manual) return `客观题得分 ${r.objective_score} / ${r.objective_total}`
   return r.full_score ? `得分 ${r.score} / ${r.full_score}` : `得分 ${r.score}`
 })
 
 const resultIcon = computed(() => {
   const r = result.value
-  if (!r || r.score === null || r.score === undefined || r.pending_manual) return 'success'
+  if (!r || r.score === null || r.score === undefined) return 'success'
   const full = r.full_score || 100
   return (r.score / full) * 100 >= 60 ? 'success' : 'info'
 })
@@ -298,14 +297,9 @@ function back() {
             <el-result :icon="resultIcon" :title="resultTitle">
               <template #sub-title>
                 <p class="rsub">{{ result.message }}</p>
-                <p v-if="result.full_score" class="rsub">
-                  客观题 <b>{{ result.objective_score }}</b> / {{ result.objective_total }} 分
-                  （答对 {{ result.right_count }} / {{ result.objective_count }} 题）
-                  <template v-if="result.subjective_total">　·　操作题 {{ result.subjective_total }} 分待老师评阅</template>
-                </p>
-                <p v-else-if="result.score !== null && result.score !== undefined" class="rsub">
-                  客观题答对 {{ result.right_count }} / {{ result.objective_count }}
-                </p>
+                <p v-if="result.score !== null && result.score !== undefined && result.objective_count" class="rsub">
+            答对 {{ result.right_count }} / {{ result.objective_count }} 题
+          </p>
                 <p v-if="result.rank" class="rsub rank">
                   当前排名：第 <b>{{ result.rank }}</b> 名 / 共 {{ result.rank_total }} 人
                   <span class="tbar">（每人取最高一次的分；后面还有同学交卷，名次会变）</span>
@@ -407,15 +401,8 @@ function back() {
       <el-result v-if="result" :icon="resultIcon" :title="resultTitle">
         <template #sub-title>
           <p class="rsub">{{ result.message }}</p>
-          <p v-if="result.full_score" class="rsub">
-            客观题 <b>{{ result.objective_score }}</b> / {{ result.objective_total }} 分
-            （答对 {{ result.right_count }} / {{ result.objective_count }} 题）
-            <template v-if="result.subjective_total">
-              　·　操作题 {{ result.subjective_total }} 分待老师评阅
-            </template>
-          </p>
-          <p v-else-if="result.score !== null && result.score !== undefined" class="rsub">
-            客观题答对 {{ result.right_count }} / {{ result.objective_count }}
+          <p v-if="result.score !== null && result.score !== undefined && result.objective_count" class="rsub">
+            答对 {{ result.right_count }} / {{ result.objective_count }} 题
           </p>
           <!-- 在全部交卷同学里排第几（每人取最高分，2.28.0） -->
           <p v-if="result.rank" class="rsub rank">

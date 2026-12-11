@@ -25,6 +25,18 @@ url 写裸文件名，后端返回时改成下载接口的地址（routers/clien
 **永远升级不完**。所以每个 exe 都跑一遍 `--selftest`，读它报告里的版本号对一遍，
 对不上就不生成。（`--不核对` 跳过，只在你确定的时候用。）
 
+## Qt 版（4.20.0 起）
+
+`--qt`：从 `desktop\qt_client\发布` 取四个 Qt 版 exe（StudentClient-<版本>-x64.exe / -x86.exe /
+-NameLogin-x64.exe / -NameLogin-x86.exe），清单里的变体名就是文件名的尾巴：x64 / x86 /
+namelogin-x64 / namelogin-x86。
+
+过渡期（`--旧名副本`，默认开，`--不要旧名副本` 关掉）：清单里再写上旧客户端认的 8 个变体名
+（win64、win64-runtime、win32、win32-runtime，和它们的 name-login- 版），url 指向同一个 Qt exe ——
+旧的 Python 版客户端点「检查更新」照样找得到，下载的就是 Qt 版。另外在 `更新包\<渠道>\GitHub附件\`
+下面放好 4 个新名 + 8 个旧名副本，发 GitHub Release 时整个目录传上去（GitHub 只能按文件名认，
+所以那边要真的复制几份）。两三个版本以后撤掉旧名副本。
+
 `--搬到`：换服务器时用。清单里多写一个 moved_to，学生端读到就转去新地址查，
 流程见 desktop/README.md「换服务器」。
 """
@@ -117,12 +129,18 @@ def main() -> int:
                     help="换服务器：新清单的完整地址，写进 moved_to")
     ap.add_argument("--不核对", dest="no_check", action="store_true",
                     help="不跑 exe 自检核对版本号")
+    ap.add_argument("--qt", dest="qt", action="store_true",
+                    help=r"用 Qt 版（desktop\qt_client\发布 里的四个 StudentClient-…exe）")
+    ap.add_argument("--不要旧名副本", dest="no_old", action="store_true",
+                    help="Qt 版：不再给旧客户端写 win32 / win64 之类的旧变体名（过渡期结束后用）")
     args = ap.parse_args()
 
     version = args.version.strip().lstrip("vV")
     src = Path(args.src)
     out = Path(args.out) if args.out else HERE / "更新包" / args.channel
     fabu = _load("fabu", HERE / "发版.py")
+    if args.qt:
+        return qt_main(args, version, out)
 
     picked = []
     for prefix, suffix, label in fabu.VARIANTS:
@@ -164,6 +182,65 @@ def main() -> int:
     print("传到服务器（先传 exe，最后传清单）：")
     print(f'    scp "{out}\\*.exe" {dest}')
     print(f'    scp "{out}\\update.json" {dest}')
+    return 0
+
+
+# ---------------------------------------------------------------- Qt 版
+QT_DIR = HERE / "qt_client" / "发布"
+QT_VARIANTS = (("x64", "", "x64"), ("x86", "", "x86"),
+               ("namelogin-x64", "NameLogin-", "x64"), ("namelogin-x86", "NameLogin-", "x86"))
+# 旧客户端认的变体名 → 换成哪个 Qt 版。旧版有带 / 不带运行库两种，Qt 版都自带，两种都指过去
+OLD_KEYS = {"win64": "x64", "win64-runtime": "x64", "win32": "x86", "win32-runtime": "x86",
+            "name-login-win64": "namelogin-x64", "name-login-win64-runtime": "namelogin-x64",
+            "name-login-win32": "namelogin-x86", "name-login-win32-runtime": "namelogin-x86"}
+
+
+def qt_main(args, version: str, out: Path) -> int:
+    src = Path(args.src) if args.src != str(HERE / "发布") else QT_DIR
+    lan = args.channel == "lan"
+    head = "StudentClient-lan-" if lan else "StudentClient-"
+    picked = {}
+    for key, mid, bits in QT_VARIANTS:
+        exe = src / f"StudentClient-{version}-{mid}{bits}.exe"
+        if not exe.exists():
+            print(f"   没有 {exe.name}，跳过")
+            continue
+        if not args.no_check:
+            got = baked_version(exe)
+            if got != version:
+                raise SystemExit(f"{exe.name} 里烤的版本是「{got or '认不出'}」，不是 {version}。")
+        picked[key] = (exe, f"{head}{version}-{mid}{bits}.exe")
+    if not picked:
+        raise SystemExit(f"「{src}」里一个 Qt 版 exe 都没有")
+    notes = args.notes or notes_of(version)
+
+    out.mkdir(parents=True, exist_ok=True)
+    gh = out / "GitHub附件"
+    shutil.rmtree(gh, ignore_errors=True)
+    gh.mkdir()
+    for old in list(out.glob("exam-client-*.exe")) + list(out.glob("StudentClient-*.exe")):
+        old.unlink()                                       # 只留这一版
+    assets = {}
+    for key, (exe, name) in picked.items():
+        shutil.copy2(exe, out / name)
+        shutil.copy2(exe, gh / name)
+        assets[key] = {"url": name, "size": (out / name).stat().st_size, "sha256": sha256(out / name)}
+        print(f"   {exe.name}  →  {name}")
+    if not args.no_old:
+        old_head = "exam-client-lan-" if lan else "exam-client-"
+        for old_key, key in OLD_KEYS.items():
+            if key not in assets:
+                continue
+            assets[old_key] = dict(assets[key])            # 清单里直接指向同一个文件，服务器上不用多放
+            shutil.copy2(out / assets[key]["url"], gh / f"{old_head}{version}-{old_key}.exe")
+        print(f"   旧客户端认的 {len([k for k in OLD_KEYS if OLD_KEYS[k] in picked])} 个变体名已指向 Qt 版")
+    data = {"version": version, "notes": notes,
+            "published_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "assets": assets}
+    if args.moved_to:
+        data["moved_to"] = args.moved_to.strip()
+    (out / "update.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n更新包：{out}（{len(picked)} 个 exe + update.json，渠道 {args.channel}）")
+    print(f"GitHub Release 附件：{gh}（{len(list(gh.glob('*.exe')))} 个，整个目录传上去）")
     return 0
 
 

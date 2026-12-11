@@ -489,7 +489,7 @@ const MODES = [['all', '全体参考学生'], ['classes', '按班级'], ['studen
             <V2Kpi label="及格率" :value="s.pass_rate" unit="%" :sub="`及格线 ${data.pass_line}%`" />
             <V2Kpi label="优秀率" :value="s.excellent_rate" unit="%" sub="≥ 85%" />
             <V2Kpi label="低分率" :value="s.low_rate" unit="%" sub="< 40%" />
-            <V2Kpi label="待老师复核" :value="s.pending" unit="份" :sub="s.pending ? '操作题待评阅' : '操作题全部判完'" :tone="s.pending ? 'down' : ''" />
+            <V2Kpi label="待批阅" :value="s.pending" unit="份" :sub="s.pending ? '有题等老师批阅' : '全部判完'" :tone="s.pending ? 'down' : ''" />
           </div>
         </template>
 
@@ -513,7 +513,7 @@ const MODES = [['all', '全体参考学生'], ['classes', '按班级'], ['studen
           <div class="kpi"><span>低分率</span><b>{{ s.low_rate }}%</b><em>&lt;40%</em></div>
           <div class="kpi"><span>满分</span><b>{{ s.full_marks }}</b><em>人</em></div>
           <div class="kpi" :class="{ warn: s.pending }">
-            <span>待老师复核</span><b>{{ s.pending }}</b><em>份</em>
+            <span>待批阅</span><b>{{ s.pending }}</b><em>份</em>
           </div>
         </section>
 

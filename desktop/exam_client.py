@@ -96,7 +96,7 @@ def selftest(report: Path, server: str = "") -> int:
                      f"　｜　打包内置 {baked_server() or '无'}")
         from client.shell import baked_name_login
         lines.append("登录方式：" + ("姓名 + 密码（初始 123456）" if baked_name_login()
-                                     else "学号 + 密码（初始密码就是学号）"))
+                                     else "学号 + 密码（初始 123456）"))
         from client import update
         lines.append(f"版本：{update.current_version() or '开发版'}"
                      f"（{'机房版' if update.channel() == 'lan' else '联网版'} · {update.variant()}）"

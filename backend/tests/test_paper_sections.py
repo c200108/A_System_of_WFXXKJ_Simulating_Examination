@@ -332,7 +332,8 @@ def test_submit_reports_objective_first(client, scored_exam):
     assert body["score"] == body["objective_score"]            # 主观题还没批
     assert body["subjective_total"] > 0
     assert body["pending_manual"] > 0
-    assert "操作题" in body["message"] and "评阅" in body["message"]
+    # 判不了的操作题等老师批：提示只说有几道题等老师批，不再说「客观题」「操作题评阅」
+    assert body["message"] == f"交卷成功。有 {body['pending_manual']} 道题等老师批阅，批完分数会更新。"
 
 
 def test_teacher_grades_and_total_updates(client, auth, scored_exam):

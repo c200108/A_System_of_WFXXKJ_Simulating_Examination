@@ -446,6 +446,13 @@ def grade(items: list[dict], answers: dict) -> dict:
         }
         if not ok and 0 < part < 1:
             entry["partial"] = round(part, 3)       # 填空题对了一部分空
+        # 填空题填了内容却没对上答案：先按对的空给分，再送老师复核（老师可以改分）。
+        # 空着没填的空直接 0 分，不用复核。只有设了分值的卷子才这样 —— 老卷子按正确率折分，没法逐题改。
+        if (scored and it["type"] == "填空题" and not ok
+                and answer_rules.wrong_filled_blanks(mine, correct)):
+            entry.update(manual=True, auto=True, graded=False, review=True,
+                         reason="填空题有答错的空，已按答对的空预填分数，请老师复核")
+            auto_manual[str(it["id"])] = show(earned)
         detail.append(entry)
 
     if not scored:
@@ -466,7 +473,7 @@ def grade(items: list[dict], answers: dict) -> dict:
         "score": show(obj_score + auto_sub),
         "full_score": show(obj_total + sub_total),
         # 待老师评阅的：机器判不了的，加上检查点部分通过、等老师复核的
-        "pending_manual": sum(1 for d in detail if d.get("manual") and not d.get("graded")),
+        "pending_manual": pending_in(detail),
         "auto_manual": auto_manual,
         "detail": detail,
     }
@@ -475,8 +482,8 @@ def grade(items: list[dict], answers: dict) -> dict:
 def settle_auto(d: dict) -> bool:
     """按检查点给操作题定分：全过给满分、全没过给 0 分，这两种算**已评完**，老师不用再点。
 
-    部分通过的按比例预填（scale_sim 算好的 earned），留给老师复核 —— 那种情况机器
-    说不准学生差在哪、该扣多少，得人看一眼。
+    部分通过的（2.36.3 起）也按比例给分直接算评完：老师给了标准答案和采分点的操作题，
+    系统判的就是成绩，不再挂「请老师复核」—— 老师照样能在成绩页改分。
 
     老师已经评过的（graded 且不是这里自动定的）一律不动：老师的判断优先。
     返回这一题有没有被改动。
@@ -496,8 +503,9 @@ def settle_auto(d: dict) -> bool:
         d.update(earned=0, graded=True, auto_graded=True,
                  reason="检查点全部没通过，自动给 0 分")
         return True
-    d["reason"] = f"部分检查点通过（{passed}/{total}），已按比例预填 {d.get('earned', 0)} 分，请老师复核"
-    return False
+    d.update(graded=True, auto_graded=True,
+             reason=f"部分检查点通过（{passed}/{total}），按比例给 {d.get('earned', 0)} 分")
+    return True
 
 
 def settle_submission(sub) -> bool:
@@ -523,7 +531,7 @@ def settle_submission(sub) -> bool:
         if d.get("auto_graded"):
             manual[str(d["id"])] = d["earned"]
     sub.manual_json = json.dumps(manual, ensure_ascii=False)
-    pending = sum(1 for d in detail if d.get("manual") and not d.get("graded"))
+    pending = pending_in(detail)
     if pending == 0 and sub.subjective_total > 0 and sub.graded_at is None:
         sub.graded_at = clock.now()
     return True
@@ -565,6 +573,42 @@ def submission_scores(result: dict) -> dict:
     return fields
 
 
+def pending_in(detail: list[dict]) -> int:
+    """还有几道题等老师批：机器判不了的操作题，加上答错了空、送复核的填空题。"""
+    return sum(1 for d in detail if d.get("manual") and not d.get("graded"))
+
+
+def has_review(sub) -> bool:
+    """这份答卷有没有送复核的填空题（detail_json 里带 review 标记）。"""
+    return '"review": true' in (sub.detail_json or "")
+
+
+def can_grade(sub) -> bool:
+    """这份答卷有没有能让老师给分的题：设了分值的操作题，或者送复核的填空题。"""
+    return (sub.subjective_total or 0) > 0 or has_review(sub)
+
+
+def awaiting(sub) -> bool:
+    """这份答卷还等着老师批（老师列表的「待批阅」、学生端那句小字都看这个）。"""
+    return sub.graded_at is None and can_grade(sub)
+
+
+def pending_of(sub, detail: list[dict] | None = None) -> int:
+    if not can_grade(sub):
+        return 0
+    if detail is None:
+        detail = json.loads(sub.detail_json or "[]")
+    return pending_in(detail)
+
+
+def rescore_objective(sub, detail: list[dict]) -> None:
+    """老师改了送复核的填空题之后，客观题那段分和答对题数按明细重算。"""
+    if not any(d.get("review") for d in detail):
+        return
+    sub.objective_score = show(sum(num(d.get("earned")) for d in detail if d.get("scored")))
+    sub.right_count = sum(1 for d in detail if d.get("scored") and d.get("ok"))
+
+
 def apply_manual(detail: list[dict], manual_scores: dict) -> dict:
     """把老师给的主观题分数填进明细，重算主观分。
 
@@ -581,6 +625,21 @@ def apply_manual(detail: list[dict], manual_scores: dict) -> dict:
             continue
         full = num(d.get("score"))
         raw = manual_scores.get(str(d["id"]), manual_scores.get(d["id"]))
+        if d.get("review"):
+            # 送复核的填空题：分算在客观题那段里（调用方用 rescore_objective 重算），
+            # 老师没填就保留按答对的空预填的分，仍算待批
+            if raw is None or raw == "":
+                if not d.get("graded"):
+                    pending += 1
+                continue
+            try:
+                value = show(raw)
+            except (TypeError, ValueError):
+                value = 0
+            value = show(max(0, min(full, value)))
+            d.update(earned=value, graded=True, ok=value >= full)
+            graded += 1
+            continue
         if (raw is None or raw == "") and d.get("auto_graded") and d.get("graded"):
             # 检查点全过 / 全没过、系统已经定了分的：老师这次没动它，保持原样
             got += num(d.get("earned"))

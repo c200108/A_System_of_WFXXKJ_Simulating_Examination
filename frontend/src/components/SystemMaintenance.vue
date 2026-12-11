@@ -262,7 +262,8 @@ const clientItems = computed(() =>
   (clientCat.value?.items || []).map(a => ({
     ...a,
     mb: (a.size / 1024 / 1024).toFixed(1) + ' MB',
-    win7: /win32-runtime|32位-内置运行库/i.test(a.name)
+    // Win7 学生机发 32 位：Python 版是 win32-runtime / 32位-内置运行库，Qt 版（4.20.0 起）是 -x86.exe
+    win7: /win32-runtime|32位-内置运行库|-x86\.exe$/i.test(a.name)
   }))
 )
 

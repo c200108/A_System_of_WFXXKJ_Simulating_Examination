@@ -36,6 +36,7 @@ from ..services import logins
 from ..services.checkin import ONLINE_SECONDS
 from ..services.exam_rules import people_count, window_state
 from .exams import _visible as visible_exams
+from ..services import exam as exam_svc
 from .students import _mine, _scope
 
 router = APIRouter(prefix="/api/v2", tags=["v2 界面汇总"])
@@ -85,7 +86,7 @@ def _brief(e: Exam) -> dict:
         "avg": round(sum(s.score or 0 for s in subs) / len(subs), 1) if subs else None,
         "full": max((_full(s) for s in subs), default=0),
         "open_at": e.open_at, "close_at": e.close_at, "created_at": e.created_at,
-        "ungraded": sum(1 for s in subs if (s.subjective_total or 0) > 0 and s.graded_at is None),
+        "ungraded": sum(1 for s in subs if exam_svc.awaiting(s)),
     }
 
 
@@ -175,8 +176,7 @@ def exam_stats(me: User = Depends(get_current_user), db: Session = Depends(get_d
     subs = _subs_since(db, [e.id for e in exams], today - timedelta(days=1))
     t = sum(1 for s in subs if s.submitted_at >= today)
     y = len(subs) - t
-    ungraded = sum(1 for e in exams for s in e.submissions
-                   if (s.subjective_total or 0) > 0 and s.graded_at is None)
+    ungraded = sum(1 for e in exams for s in e.submissions if exam_svc.awaiting(s))
     return {
         "total": len(exams), "running": states.count("open"), "pending": states.count("pending"),
         "closed": states.count("closed") + states.count("ended"),

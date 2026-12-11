@@ -79,7 +79,7 @@ def scored_exam(client, auth):
 
     submit("全对", "七年级1班", "A001", ("A", "B"), RIGHT)       # 40
     submit("操作错", "七年级1班", "A002", ("A", "C"), WRONG)     # 10
-    submit("对一半", "七年级2班", "B001", ("A", "B"), HALF)      # 20 + 10 = 30，操作题待复核
+    submit("对一半", "七年级2班", "B001", ("A", "B"), HALF)      # 20 + 10 = 30，部分通过按比例给分
     submit("白卷", "七年级2班", "B002", ("", ""), None)         # 0
     subs = {s["student_no"]: s for s in client.get(f"/api/exams/{exam_id}/submissions", headers=auth).json()}
     return {"id": exam_id, "token": token, "subs": subs, "op_id": op_id}
@@ -91,11 +91,11 @@ def test_检查点全过给满分全没过给0分_都不用老师再点(scored_e
     assert subs["A001"]["score"] == 40 and subs["A001"]["pending_manual"] == 0
     assert subs["A002"]["score"] == 10 and subs["A002"]["pending_manual"] == 0
     assert subs["B002"]["score"] == 0 and subs["B002"]["pending_manual"] == 0, "白卷：检查点全没过，0 分定了"
-    # 部分通过：按比例预填 10 分，但要老师复核
-    assert subs["B001"]["score"] == 30 and subs["B001"]["pending_manual"] == 1
+    # 部分通过（2.36.3 起）：按比例给 10 分，直接算评完，不再等老师复核
+    assert subs["B001"]["score"] == 30 and subs["B001"]["pending_manual"] == 0
 
     exam = client.get(f"/api/exams/{scored_exam['id']}", headers=auth).json()
-    assert exam["ungraded_count"] == 1, "考试列表上的「待阅」只剩对一半的那一份"
+    assert exam["ungraded_count"] == 0, "给了采分点的操作题都能自动判，考试列表上不出现待批阅"
 
     d = client.get(f"/api/exams/{scored_exam['id']}/submissions/{subs['A001']['id']}", headers=auth).json()
     op = next(x for x in d["detail"] if x["id"] == scored_exam["op_id"])
@@ -106,7 +106,6 @@ def test_检查点全过给满分全没过给0分_都不用老师再点(scored_e
 def test_老师给过的分_系统不再动():
     d = {"id": 1, "manual": True, "auto": True, "score": 20, "earned": 10,
          "check_passed": 1, "check_total": 2}
-    assert settle_auto(d) is False and not d.get("graded"), "部分通过留给老师"
     got = apply_manual([d], {"1": 15})
     assert d["earned"] == 15 and d["graded"] and d["auto_graded"] is False
     d["check_passed"] = 2                   # 就算后来"全过"了
@@ -122,6 +121,13 @@ def test_老师保存时没带自动定好的分_不会被清零():
     got = apply_manual([auto, other], {"2": 7})
     assert auto["earned"] == 20 and auto["graded"]
     assert got["subjective_score"] == 27 and got["pending"] == 0
+
+
+def test_采分点部分通过_按比例给分直接评完():
+    d = {"id": 1, "manual": True, "auto": True, "score": 20, "earned": 10,
+         "check_passed": 1, "check_total": 2}
+    assert settle_auto(d) is True
+    assert d["graded"] and d["auto_graded"] and d["earned"] == 10
 
 
 def test_老答卷补一遍_只标评完_分数不变():
@@ -156,7 +162,7 @@ def test_全体_各项指标(scored_exam, client, auth):
     r = client.get(f"/api/exams/{scored_exam['id']}/analysis", headers=auth).json()
     s = r["summary"]
     assert s["count"] == 4 and s["full"] == 40 and s["avg"] == 20.0 and s["median"] == 20.0
-    assert s["max"] == 40 and s["min"] == 0 and s["pass_rate"] == 50.0 and s["pending"] == 1
+    assert s["max"] == 40 and s["min"] == 0 and s["pass_rate"] == 50.0 and s["pending"] == 0
     assert [c["name"] for c in r["classes"]] == ["七年级1班", "七年级2班"]
     assert [x["no"] for x in r["ranking"]] == ["A001", "B001", "A002", "B002"]
     assert r["ranking"][0]["rank"] == 1
@@ -168,7 +174,7 @@ def test_全体_各项指标(scored_exam, client, auth):
     assert sum(b["count"] for b in r["bands"]) == 4
     assert r["options"]["classes"] == ["七年级1班", "七年级2班"] and len(r["options"]["students"]) == 4
     text = "".join(r["conclusions"])
-    assert "平均分 20.0/40" in text and "等老师复核" in text
+    assert "平均分 20.0/40" in text and "等老师" not in text, "没有待批阅就不提"
 
 
 def test_按班看(scored_exam, client, auth):

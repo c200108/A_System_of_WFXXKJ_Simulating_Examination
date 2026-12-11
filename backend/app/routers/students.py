@@ -49,8 +49,9 @@ from ..security import (
 )
 from ..routers.classes import owned_class_ids
 from ..routers.take import _submit_out as submit_out
-from ..services.exam_rules import answer_seconds, check_submit, check_window, window_state
+from ..services.exam_rules import answer_seconds, check_submit, check_window, rank_of, window_state
 from ..services.exam import exam_duration, submission_scores
+from ..services import exam as exam_svc
 from ..services import logins, recycle, roster
 from ..services.paper import num, show
 from ..services.exam import (
@@ -389,6 +390,8 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
         sub = done.get(e.id)
         visible = sub is not None and e.show_score
         rank = _class_rank(e, me) if visible else (None, None)
+        # 全体名次：exam.submissions 上面算班级名次时已经加载过，这里不多查库
+        whole = rank_of(e, sub) if visible else (None, None)     # rank_of 自己按每人最高分算
         out.append(
             StudentExamOut(
                 id=e.id,
@@ -401,8 +404,9 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
                 objective_score=sub.objective_score if visible else None,
                 subjective_score=sub.subjective_score if visible else None,
                 full_score=(sub.objective_total + sub.subjective_total) if visible else None,
-                # 操作题还没批完时列表上标一句，免得学生以为分就这么多了
-                pending_manual=bool(sub and sub.subjective_total > 0 and sub.graded_at is None),
+                # 还有题等老师批（判不了的操作题、答错了空的填空题）：学生端在分数下面加一句小字
+                pending_manual=bool(sub and exam_svc.awaiting(sub)),
+                pending_count=exam_svc.pending_of(sub) if sub and exam_svc.awaiting(sub) else 0,
                 show_score=e.show_score,
                 allow_retake=e.allow_retake,
                 submitted_at=sub.submitted_at if sub else None,
@@ -415,6 +419,8 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
                 state=window_state(e),
                 class_rank=rank[0],
                 class_count=rank[1],
+                rank=whole[0],
+                rank_total=whole[1],
             )
         )
     return out
@@ -596,6 +602,11 @@ def student_review(
                     {"desc": str(c.get("desc") or ""), "ok": bool(c.get("ok"))}
                     for c in (d.get("checks") or [])
                 ]
+            elif exam.show_score:
+                # 答案没公开、但分数是给看的：每题对错和得分照给（分数本来就看得到），
+                # 正确答案和操作题检查项（检查项本身就是答案）一律不给
+                row["ok"] = d.get("ok")
+                row["earned"] = d.get("earned")
             got.append(row)
         groups.append({"name": g.get("name") or "", "items": got})
 
@@ -605,9 +616,14 @@ def student_review(
         "submitted_at": sub.submitted_at,
         "show_score": exam.show_score,
         "show_answer": exam.show_answer,
+        # 每题对错 / 得分给没给（答案公开了，或者给看分数）
+        "show_result": bool(exam.show_answer or exam.show_score),
         "score": sub.score if exam.show_score else None,
         "full_score": full if exam.show_score else None,
-        "pending_manual": bool(sub.subjective_total and sub.graded_at is None),
+        "pending_manual": exam_svc.awaiting(sub),
+        # 当前名次（交卷页同一口径），给看分数才有
+        **(dict(zip(("rank", "rank_total"), rank_of(exam, sub))) if exam.show_score else {}),
+        "pending_count": exam_svc.pending_of(sub) if exam_svc.awaiting(sub) else 0,
         "groups": groups,
     }
 

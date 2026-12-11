@@ -210,7 +210,7 @@ function brief(p) {
               <el-table-column label="交卷时间" width="140"><template #default="{ row }">{{ fmt(row.submitted_at) }}</template></el-table-column>
               <el-table-column label="成绩" width="110" align="center">
                 <template #default="{ row }">{{ row.score }} / {{ row.full }}
-                  <el-tag v-if="row.pending" size="small" type="warning">待批</el-tag>
+                  <el-tag v-if="row.pending" size="small" type="warning">待批阅</el-tag>
                 </template>
               </el-table-column>
               <el-table-column label="得分率" :width="isV2 ? 150 : 80" align="center">

@@ -33,6 +33,7 @@ from ..schemas import ExamCreate, ExamOut, ExamUpdate, IdsIn, ManualGradeIn, Sub
 from ..services import recycle, result_cache
 from ..services.paper import num, show
 from ..services.analysis import analyze
+from ..services import exam as exam_svc
 from ..siteconfig import site
 from ..services.exam import (
     apply_manual,
@@ -62,9 +63,7 @@ def _to_out(exam: Exam, db: Session | None = None) -> ExamOut:
     item.full_score = max((s.objective_total + s.subjective_total for s in subs), default=0)
     # 还有几份卷子的操作题没批完。graded_at 只在**全批完**时才落，
     # 所以这个数不会因为批了一半就归零（见 grade_manual）。
-    item.ungraded_count = sum(
-        1 for s in subs if s.subjective_total > 0 and s.graded_at is None
-    )
+    item.ungraded_count = sum(1 for s in subs if exam_svc.awaiting(s))
 
     # 存的是班级名（历史数据不受改名影响），界面上要回填下拉得换成 id
     names = [c.strip() for c in (exam.target_classes or "").split(",") if c.strip()]
@@ -339,9 +338,7 @@ def _sub_out(db: Session, sub: ExamSubmission, grade: "GradeScope | None" = None
     detail = json.loads(sub.detail_json or "[]")
     # 没设分值的老卷子（subjective_total 为 0）操作题不计分，没什么可阅的 ——
     # 原来这里照样报「阅卷 12」，点进去保存又被拒绝（grade_manual 回 400），是条死路
-    item.pending_manual = sum(
-        1 for d in detail if d.get("manual") and not d.get("graded")
-    ) if sub.subjective_total > 0 else 0
+    item.pending_manual = exam_svc.pending_of(sub, detail)
     if sub.graded_by:
         grader = db.get(User, sub.graded_by)
         item.graded_by_name = (grader.name or grader.username) if grader else ""
@@ -394,8 +391,7 @@ def submission_detail(
         "subjective_score": sub.subjective_score,
         "subjective_total": sub.subjective_total,
         "full_score": sub.objective_total + sub.subjective_total,
-        "pending_manual": sum(1 for d in detail if d.get("manual") and not d.get("graded"))
-        if sub.subjective_total > 0 else 0,
+        "pending_manual": exam_svc.pending_of(sub, detail),
         "graded_by_name": (grader.name or grader.username) if grader else "",
         # 别的班的答卷：看得到，批不了（界面上打分框变只读）
         "can_grade": GradeScope(db, user).allows(sub),
@@ -430,7 +426,7 @@ def grade_manual(
         raise HTTPException(status_code=404, detail="答卷不存在")
     if not GradeScope(db, user).allows(sub):
         raise HTTPException(status_code=403, detail=NOT_MY_CLASS.format(cls=sub.student_class or "未填班级"))
-    if sub.subjective_total <= 0:
+    if not exam_svc.can_grade(sub):
         raise HTTPException(
             status_code=400,
             detail="这份卷子没有要人工评阅的题（2.4.0 之前组的卷子不设分值，按正确率折百分制）",
@@ -444,6 +440,7 @@ def grade_manual(
         {str(k): show(v) for k, v in body.scores.items()}, ensure_ascii=False
     )
     sub.subjective_score = result["subjective_score"]
+    exam_svc.rescore_objective(sub, result["detail"])    # 送复核的填空题改了分，客观题那段跟着变
     sub.score = show(num(sub.objective_score) + num(sub.subjective_score))
     sub.graded_by = user.id
     # 只有全批完才算"批过了"，批一半不该让考试列表上的待阅提示消失
@@ -684,14 +681,11 @@ def export_scores(
             "姓名", "班级", "学号",
             "总分" if full else "得分(百分制)",
             "客观题得分", "客观题满分", "操作题得分", "操作题满分",
-            "待评阅", "评阅人", "答对", "客观题数", "交卷时间", "答卷用时",
+            "待批阅", "评阅人", "答对", "客观题数", "交卷时间", "答卷用时",
         ]
     )
     for s in sorted(exam.submissions, key=lambda x: (-x.score, x.student_no)):
-        pending = sum(
-            1 for d in json.loads(s.detail_json or "[]")
-            if d.get("manual") and not d.get("graded")
-        )
+        pending = exam_svc.pending_of(s)
         grader = db.get(User, s.graded_by) if s.graded_by else None
         ws.append(
             [

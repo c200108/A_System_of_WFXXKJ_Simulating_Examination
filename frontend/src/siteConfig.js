@@ -38,7 +38,7 @@ export const siteConfig = reactive({
   exam: {
     pass_score: 60,
     defaults: { is_open: true, show_score: true, show_answer: false, allow_retake: false },
-    // 要老师人工评阅的题型，界面上据此标「待阅」
+    // 要老师人工评阅的题型，界面上据此标「待批阅」
     manual_types: ['操作题']
   },
   upload: { max_mb: 20, image_extensions: [] }

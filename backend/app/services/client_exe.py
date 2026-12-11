@@ -26,6 +26,12 @@ from ..config import settings
 
 REPO = "c200108/A_System_of_WFXXKJ_Simulating_Examination"
 LAN_PREFIX = "exam-client-lan-"
+# 4.20.0 起学生端是 C++ Qt 版：StudentClient-4.20.0-x64.exe / -x86.exe / -NameLogin-x64.exe / -NameLogin-x86.exe，
+# 机房版 StudentClient-lan-4.20.0-…。过渡期 Release 里还挂着 exam-client-… 的旧名副本（内容就是 Qt 版，
+# 给旧客户端「检查更新」找的），导出清单里不列，免得同一个 exe 出现两遍。
+QT_PREFIX = "StudentClient-"
+QT_LAN_PREFIX = "StudentClient-lan-"
+QT_NAME = re.compile(r"^StudentClient-(lan-)?\d+(?:\.\d+)*-(NameLogin-)?(x64|x86)\.exe$", re.I)
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 # ---------------------------------------------------------------- 地址槽（和 desktop/client/slot.py 一致）
@@ -92,6 +98,13 @@ def _local_dirs() -> list[Path]:
 
 def _label(name: str) -> str:
     n = name.lower()
+    qt = QT_NAME.match(name)
+    if qt:                                                  # Qt 版：全都自带运行库，位数写在 x64 / x86 上
+        bits = "32 位" if qt.group(3).lower() == "x86" else "64 位"
+        parts = ["姓名登录版" if qt.group(2) else "学号登录版", bits]
+        if bits == "32 位":
+            parts.append("Win7 学生机发这个")
+        return " · ".join(parts)
     bits = "32 位" if "32" in n else "64 位" if "64" in n else ""
     parts = ["姓名登录版" if ("name-login" in n or "姓名登录" in name) else "学号登录版", bits]
     if "runtime" in n or "内置运行库" in name:
@@ -112,7 +125,7 @@ def catalog() -> dict:
     for d in _local_dirs():
         items = [{"name": p.name, "size": p.stat().st_size, "label": _label(p.name)}
                  for p in sorted(d.glob("*.exe"))]
-        return {"source": "local", "version": "", "items": items, "error": ""}
+        return {"source": "local", "version": "", "items": _drop_old_copies(items), "error": ""}
     try:
         rel = _github_latest()
     except Exception as exc:                                # noqa: BLE001
@@ -122,9 +135,16 @@ def catalog() -> dict:
     items = [{"name": a["name"], "size": a.get("size", 0), "label": _label(a["name"])}
              for a in rel.get("assets") or []
              if str(a.get("name", "")).lower().endswith(".exe")
-             and not str(a["name"]).startswith(LAN_PREFIX)]
+             and not str(a["name"]).startswith((LAN_PREFIX, QT_LAN_PREFIX))]
     return {"source": "github", "version": str(rel.get("tag_name") or "").lstrip("vV"),
-            "items": items, "error": ""}
+            "items": _drop_old_copies(items), "error": ""}
+
+
+def _drop_old_copies(items: list) -> list:
+    """有 Qt 版（StudentClient-…）时，exam-client-… 那些就是过渡期的旧名副本：不列。"""
+    if any(QT_NAME.match(i["name"]) for i in items):
+        return [i for i in items if QT_NAME.match(i["name"])]
+    return items
 
 
 def fetch(name: str) -> bytes:
