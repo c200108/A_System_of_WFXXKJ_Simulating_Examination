@@ -1,0 +1,53 @@
+{
+ "delay": 150,
+ "timeout": 90,
+ "steps": [
+  {"click": "设置"}, {"waitText": "已连上", "timeout": 15}, {"click": "关闭设置"},
+  {
+   "type": "{NO}",
+   "into": "如 26070101"
+  },
+  {
+   "type": "123456",
+   "into": "初始密码"
+  },
+  {
+   "click": "登录"
+  },
+  {
+   "waitText": "老师发起了课堂签到",
+   "timeout": 20
+  },
+  {
+   "shot": "01-checkin-dialog"
+  },
+  {
+   "combo": "{SEAT}"
+  },
+  {
+   "shot": "02-seat-picked"
+  },
+  {
+   "click": "签到"
+  },
+  {
+   "waitText": "修改密码",
+   "timeout": 20
+  },
+  {
+   "wait": 800
+  },
+  {
+   "shot": "03-signed"
+  },
+  {
+   "dump": "after.txt"
+  },
+  {
+   "expectNoText": "老师发起了课堂签到"
+  },
+  {
+   "quit": 0
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+#pragma once
+// CMake 生成。对应 Python 版 client/_build.py。
+#define CLIENT_VERSION "@CLIENT_VERSION@"
+#define BUILD_STAMP_TEXT "@BUILD_STAMP@"
+#define BAKED_SERVER_TEXT "@BAKED_SERVER@"
+#cmakedefine01 NAME_LOGIN
+#define UPDATE_URL_TEXT "@UPDATE_URL@"
+#define CHANNEL_TEXT "@CHANNEL@"

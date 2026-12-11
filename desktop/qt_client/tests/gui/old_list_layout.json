@@ -1,0 +1,176 @@
+{
+ "delay": 120,
+ "timeout": 60,
+ "steps": [
+  {
+   "wait": 600
+  },
+  {
+   "resize": [
+    1280,
+    1240
+   ]
+  },
+  {
+   "demoExams": [
+    {
+     "id": 90,
+     "title": "期末模拟（第二场）",
+     "token": "t90",
+     "total": 30,
+     "submitted": false,
+     "show_score": true,
+     "allow_retake": false,
+     "state": "open"
+    },
+    {
+     "id": 1,
+     "title": "20261209 操作小测",
+     "token": "t1",
+     "total": 6,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": true,
+     "submitted_at": "2026-12-09T11:21:00",
+     "full_score": 100,
+     "score": 100,
+     "rank": 1,
+     "rank_total": 28
+    },
+    {
+     "id": 2,
+     "title": "七年级人工智能通识测试题",
+     "token": "t2",
+     "total": 40,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": false,
+     "submitted_at": "2026-12-08T12:22:00",
+     "full_score": 100,
+     "score": 96,
+     "rank": 2,
+     "rank_total": 28
+    },
+    {
+     "id": 3,
+     "title": "打字与文件管理",
+     "token": "t3",
+     "total": 12,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": false,
+     "submitted_at": "2026-12-07T13:23:00",
+     "full_score": 40,
+     "score": 37.5,
+     "rank": 3,
+     "rank_total": 31
+    },
+    {
+     "id": 4,
+     "title": "八年级信息科技期中练习",
+     "token": "t4",
+     "total": 40,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": false,
+     "submitted_at": "2026-12-06T14:24:00",
+     "full_score": 100,
+     "score": 74,
+     "rank": 12,
+     "rank_total": 28,
+     "pending_count": 1
+    },
+    {
+     "id": 5,
+     "title": "网页基础（旧服务端，没有名次字段）",
+     "token": "t5",
+     "total": 15,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": false,
+     "submitted_at": "2026-12-10T15:25:00",
+     "full_score": 100,
+     "score": 88
+    },
+    {
+     "id": 6,
+     "title": "九年级统考（老师没开看分数）",
+     "token": "t6",
+     "total": 50,
+     "submitted": true,
+     "show_score": false,
+     "allow_retake": false,
+     "submitted_at": "2026-12-09T16:20:00",
+     "full_score": null,
+     "score": null
+    },
+    {
+     "id": 7,
+     "title": "2026 学年第一学期 信息科技 七年级 期末综合测评（含 Windows 操作、WPS 文字、网页制作与人工智能体验）",
+     "token": "t7",
+     "total": 45,
+     "submitted": true,
+     "show_score": true,
+     "allow_retake": false,
+     "submitted_at": "2026-12-08T17:21:00",
+     "full_score": 100,
+     "score": 62,
+     "rank": 5,
+     "rank_total": 30
+    }
+   ]
+  },
+  {
+   "waitText": "旧试卷",
+   "timeout": 10
+  },
+  {
+   "wait": 400
+  },
+  {
+   "expectText": "当前第1名/共28人"
+  },
+  {
+   "expectText": "当前第3名/共31人"
+  },
+  {
+   "expectText": "成绩由老师公布"
+  },
+  {
+   "expectText": "有1道题等老师批阅，批完分数会更新"
+  },
+  {
+   "expectNoText": "评阅"
+  },
+  {
+   "shot": "50-old-list-wide"
+  },
+  {
+   "dump": "old-wide.txt"
+  },
+  {
+   "resize": [
+    960,
+    1400
+   ]
+  },
+  {
+   "wait": 500
+  },
+  {
+   "shot": "51-old-list-narrow"
+  },
+  {
+   "resize": [
+    1280,
+    1240
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "quit": 0
+  }
+ ]
+}

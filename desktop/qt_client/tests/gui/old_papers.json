@@ -1,0 +1,24 @@
+{
+ "delay": 120,
+ "timeout": 120,
+ "steps": [
+  {"wait": 1500},
+  {"type": "{NO}", "into": "如 26070101"},
+  {"type": "123456", "into": "初始密码"},
+  {"click": "登录"},
+  {"waitText": "修改密码", "timeout": 20},
+  {"resize": [1280, 860]},
+  {"click": "考试"},
+  {"waitText": "旧试卷", "timeout": 15},
+  {"expectText": "再考一次"},
+  {"expectText": "查看答卷"},
+  {"wait": 300},
+  {"shot": "01-exam-list-old-{TAG}"},
+  {"dump": "list.txt"},
+  {"click": "查看答卷"},
+  {"waitText": "{EXPECT}", "timeout": 15},
+  {"shot": "02-old-review-{TAG}"},
+  {"dump": "review.txt"},
+  {"quit": 0}
+ ]
+}

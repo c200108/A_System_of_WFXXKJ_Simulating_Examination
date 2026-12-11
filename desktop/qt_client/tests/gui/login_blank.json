@@ -1,0 +1,15 @@
+{
+ "delay": 120,
+ "timeout": 60,
+ "steps": [
+  {"wait": 1500},
+  {"expectText": "还没有学生端地址"},
+  {"expectText": "学生端地址"},
+  {"shot": "03-login-blank"},
+  {"type": "123456", "into": "初始密码"},
+  {"type": "26070101", "into": "如 26070101"},
+  {"click": "登录"},
+  {"expectText": "请先点右下角齿轮"},
+  {"quit": 0}
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "delay": 120,
+ "timeout": 90,
+ "steps": [
+  {"click": "设置"}, {"waitText": "已连上", "timeout": 15}, {"click": "关闭设置"},
+  {
+   "shot": "01-login-name"
+  },
+  {
+   "combo": "九年级1班"
+  },
+  {
+   "type": "{NAME}",
+   "into": "你的中文姓名"
+  },
+  {
+   "type": "123456",
+   "into": "初始密码"
+  },
+  {
+   "click": "登录"
+  },
+  {
+   "waitText": "修改密码",
+   "timeout": 20
+  },
+  {
+   "expectText": "{NAME}"
+  },
+  {
+   "shot": "02-home"
+  },
+  {
+   "click": "打字练习"
+  },
+  {
+   "waitText": "在下面照着敲",
+   "timeout": 15
+  },
+  {
+   "shot": "03-typing"
+  },
+  {
+   "quit": 0
+  }
+ ]
+}

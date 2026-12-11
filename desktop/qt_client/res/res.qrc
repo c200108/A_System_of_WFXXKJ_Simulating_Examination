@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/">
+    <file>fonts/SourceHanSansWF-Regular.otf</file>
+    <file>fonts/SourceHanSansWF-Bold.otf</file>
+    <file>arrow-down.png</file>
+  </qresource>
+</RCC>

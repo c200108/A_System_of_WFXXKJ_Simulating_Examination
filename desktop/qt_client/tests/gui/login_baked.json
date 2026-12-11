@@ -1,0 +1,15 @@
+{
+ "delay": 120,
+ "timeout": 60,
+ "steps": [
+  {"wait": 2500},
+  {"expectNoText": "连不上"},
+  {"expectNoText": "学生端地址"},
+  {"shot": "01-login-baked"},
+  {"click": "设置"},
+  {"waitText": "已连上", "timeout": 15},
+  {"expectText": "检查更新"},
+  {"shot": "02-settings-open"},
+  {"quit": 0}
+ ]
+}

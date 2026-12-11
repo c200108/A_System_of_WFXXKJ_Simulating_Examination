@@ -1,0 +1,308 @@
+{
+ "delay": 120,
+ "timeout": 150,
+ "steps": [
+  {
+   "wait": 600
+  },
+  {
+   "resize": [
+    1280,
+    860
+   ]
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 96,
+     "full_score": 100,
+     "right_count": 9,
+     "objective_count": 10,
+     "rank": 1,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 750
+  },
+  {
+   "shot": "10-rank1-anim"
+  },
+  {
+   "wait": 1800
+  },
+  {
+   "shot": "11-rank1"
+  },
+  {
+   "expectText": "当前第1名/共28人"
+  },
+  {
+   "expectText": "太棒了，发挥出色！"
+  },
+  {
+   "expectText": "答对9/10题"
+  },
+  {
+   "expectNoText": "评阅"
+  },
+  {
+   "expectNoText": "本机备份"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 88,
+     "full_score": 100,
+     "right_count": 8,
+     "objective_count": 10,
+     "rank": 2,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "shot": "12-rank2"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 82.5,
+     "full_score": 100,
+     "right_count": 8,
+     "objective_count": 10,
+     "rank": 3,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "shot": "13-rank3"
+  },
+  {
+   "expectText": "82.5"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 74,
+     "full_score": 100,
+     "right_count": 7,
+     "objective_count": 10,
+     "rank": 12,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "shot": "14-middle"
+  },
+  {
+   "expectText": "完成得不错，继续保持！"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 45,
+     "full_score": 100,
+     "right_count": 4,
+     "objective_count": 10,
+     "rank": 25,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "shot": "15-low"
+  },
+  {
+   "expectText": "已经完成了，回去再看看错题，下次更好！"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "submitted": true,
+     "message": "交卷成功，成绩由老师统一公布"
+    }
+   }
+  },
+  {
+   "wait": 900
+  },
+  {
+   "shot": "16-no-score-anim"
+  },
+  {
+   "wait": 1600
+  },
+  {
+   "shot": "16-no-score"
+  },
+  {
+   "expectText": "成绩由老师统一公布"
+  },
+  {
+   "expectNoText": "当前第"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 96,
+     "full_score": 100,
+     "right_count": 9,
+     "objective_count": 10,
+     "rank": 1,
+     "rank_total": 28
+    },
+    "autoSubmit": true
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "shot": "17-auto-submit"
+  },
+  {
+   "expectText": "时间到，自动交卷"
+  },
+  {
+   "demoDone": {
+    "uploaded": false,
+    "msg": "连不上教师端（连接超时）"
+   }
+  },
+  {
+   "wait": 800
+  },
+  {
+   "shot": "18-upload-failed"
+  },
+  {
+   "expectText": "答卷还没上传成功"
+  },
+  {
+   "click": "?"
+  },
+  {
+   "waitText": "重试上传",
+   "timeout": 5
+  },
+  {
+   "shot": "19-upload-failed-help"
+  },
+  {
+   "demoDone": {
+    "uploaded": false,
+    "offline": true
+   }
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "20-offline"
+  },
+  {
+   "expectText": "答卷已存到本机，由监考老师统一收取"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 74,
+     "full_score": 100,
+     "right_count": 7,
+     "objective_count": 10,
+     "rank": 12,
+     "rank_total": 28
+    },
+    "left": [
+     "win02",
+     "会徽.docx"
+    ]
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "click": "?"
+  },
+  {
+   "waitText": "没清干净",
+   "timeout": 5
+  },
+  {
+   "shot": "21-help-not-clean"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 96,
+     "full_score": 100,
+     "right_count": 9,
+     "objective_count": 10,
+     "rank": 1,
+     "rank_total": 28
+    }
+   }
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "click": "?"
+  },
+  {
+   "waitText": "已自动清空",
+   "timeout": 5
+  },
+  {
+   "shot": "22-help-ok"
+  },
+  {
+   "expectText": "已记录考试文件夹里的21个对象"
+  },
+  {
+   "demoDone": {
+    "result": {
+     "score": 68,
+     "full_score": 100,
+     "right_count": 7,
+     "objective_count": 10,
+     "rank": 9,
+     "rank_total": 28,
+     "pending_manual": 2
+    }
+   }
+  },
+  {
+   "wait": 2600
+  },
+  {
+   "expectText": "有2道题等老师批阅，批完分数会更新"
+  },
+  {
+   "expectNoText": "评阅中"
+  },
+  {
+   "shot": "23-pending-note"
+  },
+  {
+   "quit": 0
+  }
+ ]
+}
