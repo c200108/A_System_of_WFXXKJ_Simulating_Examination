@@ -1,0 +1,12 @@
+{
+ "delay": 120,
+ "timeout": 60,
+ "steps": [
+  {"waitText": "连不上学生端地址", "timeout": 25},
+  {"shot": "04-login-unreachable"},
+  {"click": "设置"},
+  {"waitText": "连不上 ", "timeout": 5},
+  {"shot": "05-settings-unreachable"},
+  {"quit": 0}
+ ]
+}

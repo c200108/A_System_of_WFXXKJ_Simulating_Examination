@@ -1,0 +1,78 @@
+{
+ "delay": 120,
+ "timeout": 120,
+ "steps": [
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "01-login-offline"
+  },
+  {
+   "type": "{NO}",
+   "into": "如 26070101"
+  },
+  {
+   "file": "{EKB}"
+  },
+  {
+   "click": "没有网络"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "click": "否",
+   "optional": true
+  },
+  {
+   "waitText": "答题卡",
+   "timeout": 30
+  },
+  {
+   "resize": [
+    1280,
+    860
+   ]
+  },
+  {
+   "wait": 500
+  },
+  {
+   "shot": "02-exam"
+  },
+  {
+   "click": "交卷",
+   "nth": 0
+  },
+  {
+   "wait": 500
+  },
+  {
+   "expectText": "没有作答"
+  },
+  {
+   "click": "交卷"
+  },
+  {
+   "waitText": "答卷还没上传成功",
+   "timeout": 90
+  },
+  {
+   "shot": "03-saved-not-uploaded"
+  },
+  {
+   "click": "?"
+  },
+  {
+   "waitText": "重试上传",
+   "timeout": 5
+  },
+  {
+   "shot": "04-help-retry"
+  },
+  {
+   "quit": 0
+  }
+ ]
+}
