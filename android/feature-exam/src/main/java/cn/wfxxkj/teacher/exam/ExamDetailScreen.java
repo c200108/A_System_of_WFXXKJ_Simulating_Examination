@@ -130,7 +130,7 @@ final class ExamDetailScreen extends Screen {
         nums.addView(ExamUi.stat(c, Fmt.num(Json.dblOrNull(stats, "max_score")), "最高分", Tone.SUCCESS));
         nums.addView(ExamUi.stat(c, Fmt.num(Json.dblOrNull(stats, "min_score")), "最低分", Tone.DANGER));
         int pending = Json.num(exam, "ungraded_count");
-        nums.addView(ExamUi.stat(c, String.valueOf(pending), "份待阅卷", pending > 0 ? Tone.WARNING : Tone.NEUTRAL));
+        nums.addView(ExamUi.stat(c, String.valueOf(pending), "份待批阅", pending > 0 ? Tone.WARNING : Tone.NEUTRAL));
         V.addTop(page, nums, 12);
 
         // 宽屏左右两栏：左边链接 + 开关，右边操作 + 难题
@@ -155,7 +155,7 @@ final class ExamDetailScreen extends Screen {
         tags.addView(ExamUi.tag(c, open ? "开放中" : "已关闭", open ? Tone.SUCCESS : Tone.NEUTRAL));
         if (!canEdit()) V.addStart(tags, ExamUi.tag(c, "只读", Tone.INFO), 6);
         int pending = Json.num(exam, "ungraded_count");
-        if (pending > 0) V.addStart(tags, ExamUi.tag(c, pending + " 份待阅", Tone.WARNING), 6);
+        if (pending > 0) V.addStart(tags, ExamUi.tag(c, pending + " 份待批阅", Tone.WARNING), 6);
         V.addTop(card, tags, 8);
         LinearLayout kvs = V.vbox(c);
         kvs.addView(V.kv(c, "发布人", Json.str(exam, "owner_name")));
@@ -245,7 +245,7 @@ final class ExamDetailScreen extends Screen {
         int pending = Json.num(exam, "ungraded_count");
         card.addView(V.row(c, R.drawable.ic_fact_check, Tone.PRIMARY, "提交记录与阅卷",
                 "每个学生的成绩、答卷，操作题人工给分",
-                n + " 份" + (pending > 0 ? " · " + pending + " 待阅" : ""), v -> openSubs()));
+                n + " 份" + (pending > 0 ? " · " + pending + " 待批阅" : ""), v -> openSubs()));
         card.addView(V.row(c, R.drawable.ic_analytics, Tone.SUCCESS, "成绩分析",
                 "分数段、知识范围、班级对比、每题得分率", null,
                 v -> push(new AnalysisScreen(id, Json.str(exam, "title")))));

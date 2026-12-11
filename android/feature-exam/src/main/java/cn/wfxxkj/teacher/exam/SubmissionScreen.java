@@ -251,7 +251,7 @@ final class SubmissionScreen extends Screen {
                     + Json.num(detail, "objective_count"), Tone.PRIMARY));
         }
         int pending = Json.num(detail, "pending_manual");
-        if (pending > 0) info.addView(ExamUi.tag(c, "待阅 " + pending + " 题", Tone.WARNING));
+        if (pending > 0) info.addView(ExamUi.tag(c, "待批阅 " + pending + " 题", Tone.WARNING));
         String grader = Json.str(detail, "graded_by_name");
         if (!grader.isEmpty()) info.addView(ExamUi.tag(c, grader + " 已评阅", Tone.SUCCESS));
         V.addTop(card, info, 12);
@@ -275,17 +275,23 @@ final class SubmissionScreen extends Screen {
         tags.addView(ExamUi.tag(c, Json.str(d, "type"), Tone.PRIMARY));
         int score = Json.num(d, "score");
         if (score > 0) tags.addView(ExamUi.tag(c, score + " 分", Tone.NEUTRAL));
-        if (Json.bool(d, "auto")) {
+        if (Json.bool(d, "auto") && Json.num(d, "check_total") > 0) {
             tags.addView(ExamUi.tag(c, "自动判分 " + Json.num(d, "check_passed") + "/" + Json.num(d, "check_total") + " 问", Tone.SUCCESS));
         }
         String id = Json.str(d, "id");
         if (Json.bool(d, "auto_graded")) {
-            tags.addView(ExamUi.tag(c, Json.dbl(d, "earned") >= score ? "检查点全过，已自动给满分" : "检查点全没过，已自动给 0 分", Tone.SUCCESS));
+            double got = Json.dbl(d, "earned");
+            // 服务端 2.36.3 起采分点部分通过也直接算评完（按比例给分），老师照样能改
+            tags.addView(ExamUi.tag(c, got >= score ? "检查点全过，已自动给满分"
+                    : got <= 0 ? "检查点全没过，已自动给 0 分"
+                    : "部分检查点通过，已按比例给 " + Json.str(d, "earned") + " 分", Tone.SUCCESS));
+        } else if (Json.bool(d, "review") && !Json.bool(d, "graded")) {
+            tags.addView(ExamUi.tag(c, "填空有答错的空，已按答对的空预填，待批阅", Tone.WARNING));
         } else if (manual && Json.bool(d, "auto") && !Json.bool(d, "graded")) {
-            tags.addView(ExamUi.tag(c, "部分通过，已按比例预填，待复核", Tone.WARNING));
+            tags.addView(ExamUi.tag(c, "部分通过，已按比例预填，待批阅", Tone.WARNING));
         } else if (manual) {
             boolean has = Json.bool(d, "graded") || Json.bool(d, "auto");
-            tags.addView(ExamUi.tag(c, has ? "已给分" : "待评阅", has ? Tone.SUCCESS : Tone.WARNING));
+            tags.addView(ExamUi.tag(c, has ? "已给分" : "待批阅", has ? Tone.SUCCESS : Tone.WARNING));
         } else if (!Json.bool(d, "scored")) {
             tags.addView(ExamUi.tag(c, "不计分", Tone.INFO));
         } else if (Json.bool(d, "ok")) {

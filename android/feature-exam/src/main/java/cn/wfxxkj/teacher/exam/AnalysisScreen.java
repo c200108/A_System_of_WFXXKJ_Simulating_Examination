@@ -276,7 +276,7 @@ final class AnalysisScreen extends Screen {
         kpis.addView(V.stat(c, Fmt.num(Json.dbl(s, "low_rate")) + "%", "低分率（<40%）", Tone.DANGER));
         kpis.addView(V.stat(c, String.valueOf(Json.num(s, "full_marks")), "满分人数", Tone.VIOLET));
         int pending = Json.num(s, "pending");
-        kpis.addView(V.stat(c, String.valueOf(pending), "份待老师复核", pending > 0 ? Tone.WARNING : Tone.NEUTRAL));
+        kpis.addView(V.stat(c, String.valueOf(pending), "份待批阅", pending > 0 ? Tone.WARNING : Tone.NEUTRAL));
         V.addTop(content, kpis, 12);
 
         GridBox grid = new GridBox(c, 380, 2, 12);

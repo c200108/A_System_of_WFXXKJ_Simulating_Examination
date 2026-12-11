@@ -95,7 +95,7 @@ final class ExamListScreen extends Screen {
         filter = new ChipRow(c);
         List<Option> opts = new ArrayList<>(Arrays.asList(
                 new Option(ALL, "全部"), new Option(OPEN, "开放中"), new Option(CLOSED, "已关闭"),
-                new Option(PENDING, "待阅卷")));
+                new Option(PENDING, "待批阅")));
         if (!admin) {
             opts.add(new Option(MINE, "我发布的"));
             opts.add(new Option(READONLY, "管理员发布"));
@@ -206,7 +206,7 @@ final class ExamListScreen extends Screen {
         filter.setLabel(ALL, "全部 " + all.size());
         filter.setLabel(OPEN, "开放中 " + nOpen);
         filter.setLabel(CLOSED, "已关闭 " + nClosed);
-        filter.setLabel(PENDING, "待阅卷 " + nPending);
+        filter.setLabel(PENDING, "待批阅 " + nPending);
         filter.setLabel(MINE, "我发布的 " + nMine);
         filter.setLabel(READONLY, "管理员发布 " + nRo);
         summary.setText(shown.size() == all.size() ? "共 " + all.size() + " 场考试 · 长按卡片可多选"
