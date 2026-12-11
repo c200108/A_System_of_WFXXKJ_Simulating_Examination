@@ -537,6 +537,52 @@ def settle_submission(sub) -> bool:
     return True
 
 
+def regrade_sim(sub, items: list[dict]) -> list[dict]:
+    """按**现在的**检查点重新判这份答卷里机器判的操作题（2.37.1）。改了判分规则后用。
+
+    只动机器判的（auto）；老师亲手打过分的（graded 且不是 auto_graded）一律不动。
+    按交卷时存下的作答终态重跑检查点，分数变了就改明细、主观分、总分和 manual_json。
+    返回每道改了的题 [{id, before, after}]；调用方负责 commit。
+    """
+    by_id = {it["id"]: it for it in items}
+    detail = json.loads(sub.detail_json or "[]")
+    answers = json.loads(sub.answers_json or "{}")
+    manual = json.loads(sub.manual_json or "{}")
+    changes = []
+    for d in detail:
+        if not d.get("auto") or (d.get("graded") and not d.get("auto_graded")):
+            continue
+        it = by_id.get(d.get("id"))
+        kind = ((it or {}).get("sim") or {}).get("kind")
+        if not it or not kind:
+            continue
+        pts = num(it.get("score"))
+        pts = int(pts) if pts.is_integer() else pts
+        checks = sim.checks_for(kind, it.get("sim_checks"), it.get("stem", ""), pts)
+        mine = answers.get(str(d["id"]), d.get("mine", ""))
+        state = sim.load_state("" if mine is None else str(mine)) if checks else None
+        if state is None:
+            continue
+        ran = sim.run_checks(kind, checks, state)
+        earned = scale_sim(ran, pts)
+        results = ran["results"]
+        if earned == d.get("earned") and results == d.get("checks"):
+            continue
+        before = num(d.get("earned"))
+        d.update(earned=earned, checks=results, graded=False, auto_graded=False,
+                 check_passed=sum(1 for r in results if r["ok"]), check_total=len(results))
+        settle_auto(d)
+        delta = num(d["earned"]) - before
+        sub.subjective_score = show(num(sub.subjective_score) + delta)
+        sub.score = show(num(sub.score) + delta)
+        manual[str(d["id"])] = d["earned"]
+        changes.append({"id": d["id"], "before": show(before), "after": show(d["earned"])})
+    if changes:
+        sub.detail_json = json.dumps(detail, ensure_ascii=False)
+        sub.manual_json = json.dumps(manual, ensure_ascii=False)
+    return changes
+
+
 def scale_sim(ran: dict, pts):
     """把检查点的得分折算成这道题在卷面上的分值。
 

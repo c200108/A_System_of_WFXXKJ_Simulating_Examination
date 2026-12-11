@@ -193,10 +193,15 @@ const ownerPick = ref(null)
 async function load() {
   loading.value = true
   try {
-    rows.value = await api.classes({ include_inactive: true })
-    setBadge('classes', rows.value.length)
     if (isV2.value) api.v2ClassOnline().then(r => (online.value = r || {})).catch(() => {})
-    if (isAdmin.value) teachers.value = await api.listUsers()
+    // 班级和老师名单同时取（2.37.2，原来一个等一个）
+    const [list, users] = await Promise.all([
+      api.classes({ include_inactive: true }),
+      isAdmin.value ? api.listUsers() : Promise.resolve(null)
+    ])
+    rows.value = list
+    setBadge('classes', list.length)
+    if (users) teachers.value = users
     // 列表刷新后把已经不存在的班从勾选里去掉，否则批量操作会带上幽灵 id
     const live = new Set(rows.value.map(c => c.id))
     picked.value = picked.value.filter(id => live.has(id))

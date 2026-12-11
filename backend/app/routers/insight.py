@@ -18,7 +18,7 @@ from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
 from ..deps import get_current_user
@@ -64,7 +64,9 @@ def _exams(db: Session, me: User, stu: Student) -> dict:
     if not exam_ids:
         return {"items": [], "count": 0, "avg_rate": None, "class_rank": None, "class_size": None,
                 "class_avg_rate": None}
-    exams = db.scalars(visible_exams(select(Exam).where(Exam.id.in_(exam_ids)), me, db)).all()
+    # 每场都要逐份看答卷：一次批量取（Exam.submissions 默认不再跟着考试加载，2.37.2）
+    exams = db.scalars(visible_exams(select(Exam).where(Exam.id.in_(exam_ids)), me, db)
+                       .options(selectinload(Exam.submissions))).all()
     items = []
     for e in exams:
         latest = _latest(e.submissions)

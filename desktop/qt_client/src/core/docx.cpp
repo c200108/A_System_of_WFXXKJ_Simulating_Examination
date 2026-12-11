@@ -445,6 +445,16 @@ QJsonObject drawingShape(const Node *holder)
     if (holder->tag == WP + "inline") {
         shape["wrap"] = "inline";
     } else {
+        // 水平位置（4.20.1，和 Python 版 docx.py 一致）：判「把图片移到某段文字右侧」用
+        if (const Node *posH = holder->find(WP + "positionH")) {
+            shape["h_rel"] = posH->get("relativeFrom");
+            const Node *align = posH->find(WP + "align");
+            const Node *off = posH->find(WP + "posOffset");
+            if (align && !align->text.trimmed().isEmpty())
+                shape["h_align"] = align->text.trimmed();
+            if (off && !off->text.trimmed().isEmpty())
+                shape["h_mm"] = py::round(num(off->text.trimmed()) / EMU_MM, 1);
+        }
         QString wrap = "front";
         const char *tags[4][2] = {{"wrapSquare", "square"}, {"wrapTight", "tight"},
                                   {"wrapThrough", "through"}, {"wrapTopAndBottom", "topAndBottom"}};
