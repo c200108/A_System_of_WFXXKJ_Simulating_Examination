@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from .. import clock
 from ..database import get_db
@@ -34,9 +34,8 @@ from ..models import (
 )
 from ..services import logins
 from ..services.checkin import ONLINE_SECONDS
-from ..services.exam_rules import people_count, window_state
+from ..services.exam_rules import exam_summaries, window_state
 from .exams import _visible as visible_exams
-from ..services import exam as exam_svc
 from .students import _mine, _scope
 
 router = APIRouter(prefix="/api/v2", tags=["v2 界面汇总"])
@@ -74,19 +73,24 @@ def _exams(db: Session, me: User) -> list[Exam]:
 def _subs_since(db: Session, exam_ids: list[int], since: datetime) -> list[ExamSubmission]:
     if not exam_ids:
         return []
-    return list(db.scalars(select(ExamSubmission).where(
+    # 只取统计要用的几列，作答和判分明细不搬（2.37.2）
+    return list(db.scalars(select(ExamSubmission).options(load_only(*_SUB_COLS)).where(
         ExamSubmission.exam_id.in_(exam_ids), ExamSubmission.submitted_at >= since)))
 
 
-def _brief(e: Exam) -> dict:
-    subs = e.submissions
+_SUB_COLS = (ExamSubmission.id, ExamSubmission.exam_id, ExamSubmission.submitted_at, ExamSubmission.score,
+             ExamSubmission.objective_total, ExamSubmission.subjective_total, ExamSubmission.student_id,
+             ExamSubmission.student_no, ExamSubmission.student_name, ExamSubmission.student_class)
+
+
+def _brief(e: Exam, summ: dict) -> dict:
+    """summ：这场考试的答卷汇总（exam_summaries，数据库里聚合，2.37.2）。"""
     return {
         "id": e.id, "title": e.title, "state": window_state(e),
-        "classes": e.target_classes or "", "people": people_count(e), "count": len(subs),
-        "avg": round(sum(s.score or 0 for s in subs) / len(subs), 1) if subs else None,
-        "full": max((_full(s) for s in subs), default=0),
+        "classes": e.target_classes or "", "people": summ["people"], "count": summ["count"],
+        "avg": summ["avg"], "full": summ["full"],
         "open_at": e.open_at, "close_at": e.close_at, "created_at": e.created_at,
-        "ungraded": sum(1 for s in subs if exam_svc.awaiting(s)),
+        "ungraded": summ["ungraded"],
     }
 
 
@@ -133,7 +137,9 @@ def dashboard(me: User = Depends(get_current_user), db: Session = Depends(get_db
         if window_state(e) == "open" and e.close_at and e.close_at - now <= timedelta(hours=48):
             todos.append({"kind": "exam", "tag": "考试", "text": f"「{e.title}」将于 {e.close_at:%m-%d %H:%M} 截止",
                           "link": "/js/exams", "action": "查看"})
-    ungraded = sum(_brief(e)["ungraded"] for e in exams if e.created_by == me.id or me.role == "admin")
+    mine = [e for e in exams if e.created_by == me.id or me.role == "admin"]
+    summ = exam_summaries(db, [e.id for e in mine] + [e.id for e in exams[:5]])
+    ungraded = sum(summ[e.id]["ungraded"] for e in mine)
     if ungraded:
         todos.append({"kind": "grade", "tag": "阅卷", "text": f"{ungraded} 份答卷的操作题还没评阅",
                       "link": "/js/exams", "action": "去阅卷"})
@@ -159,7 +165,7 @@ def dashboard(me: User = Depends(get_current_user), db: Session = Depends(get_db
         "week_rate_diff": round(rate_this - rate_last, 1) if rate_this is not None and rate_last is not None else None,
         "questions": q_total,
         "questions_week": q_week,
-        "recent": [_brief(e) for e in exams[:5]],
+        "recent": [_brief(e, summ[e.id]) for e in exams[:5]],
         "todos": todos,
         "days": days,
         "days_total": sum(d["count"] for d in days),
@@ -176,7 +182,7 @@ def exam_stats(me: User = Depends(get_current_user), db: Session = Depends(get_d
     subs = _subs_since(db, [e.id for e in exams], today - timedelta(days=1))
     t = sum(1 for s in subs if s.submitted_at >= today)
     y = len(subs) - t
-    ungraded = sum(1 for e in exams for s in e.submissions if exam_svc.awaiting(s))
+    ungraded = sum(v["ungraded"] for v in exam_summaries(db, [e.id for e in exams]).values())
     return {
         "total": len(exams), "running": states.count("open"), "pending": states.count("pending"),
         "closed": states.count("closed") + states.count("ended"),
@@ -203,7 +209,9 @@ def search(q: str = Query("", max_length=64), me: User = Depends(get_current_use
 
     ex = db.scalars(visible_exams(select(Exam).where(Exam.title.like(like)), me, db)
                     .order_by(Exam.id.desc()).limit(6))
-    items = [{"title": e.title, "sub": f"{people_count(e)} 人交卷 · {e.created_at:%m-%d}",
+    ex = list(ex)
+    summ = exam_summaries(db, [e.id for e in ex])
+    items = [{"title": e.title, "sub": f"{summ[e.id]['people']} 人交卷 · {e.created_at:%m-%d}",
               "link": f"/js/exams?q={e.title}"} for e in ex]
     if items:
         groups.append({"name": "考试", "items": items})

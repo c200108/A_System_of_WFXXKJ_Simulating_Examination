@@ -503,8 +503,11 @@ class Exam(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
 
     paper: Mapped[Paper] = relationship(lazy="selectin")
+    # 2.37.2：不再跟着考试一起 selectin 加载。原来每读一场考试（考试列表、工作台、学生「我的考试」、
+    # 取卷……）都把这场考试的全部答卷连同作答、判分明细一起搬出来，几百份答卷时每个请求都在搬几十 MB。
+    # 只要汇总数字的地方改用 exam_rules.light_subs 只取几列；真要逐份看的地方访问时再查。
     submissions: Mapped[list["ExamSubmission"]] = relationship(
-        back_populates="exam", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="exam", cascade="all, delete-orphan", lazy="select"
     )
 
 
@@ -540,7 +543,8 @@ class ExamSubmission(Base):
     student_class: Mapped[str] = mapped_column(String(64), default="")
     student_no: Mapped[str] = mapped_column(String(64), default="", index=True)
     # 这两列用 BIG_JSON：操作题交上来的是整个考试文件夹的快照，TEXT 装不下
-    answers_json: Mapped[str] = mapped_column(BIG_JSON, default="{}")  # {题目id: 学生作答}
+    # 原始作答只在交卷时写入、留档，读接口都不用：deferred，读答卷时不再把它一起搬出来（2.37.2）
+    answers_json: Mapped[str] = mapped_column(BIG_JSON, default="{}", deferred=True)  # {题目id: 学生作答}
     detail_json: Mapped[str] = mapped_column(BIG_JSON, default="[]")  # 每题判分明细
     right_count: Mapped[int] = mapped_column(Integer, default=0)
     objective_count: Mapped[int] = mapped_column(Integer, default=0)

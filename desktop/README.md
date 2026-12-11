@@ -331,7 +331,7 @@ Tk 上建不建得出来"只能用那个 Python 真跑一遍才知道 —— 不
 
 ## 发版：四个 exe 发到 GitHub Releases
 
-每个版本都发一个 Release（32 / 64 位 × 内置运行库 / 不含运行库，四个一个不少）：
+每个版本都发一个 Release（4.20.0 起是 Qt 版的 4 个：StudentClient-<版本>-x64 / x86 / NameLogin-x64 / NameLogin-x86，见 qt_client/发版须知.md；下面是 4.19.x 及以前 Tkinter 版的做法：32 / 64 位 × 内置运行库 / 不含运行库，四个一个不少）：
 
 ```bat
 python 发版.py 4.8.0 --同期 3.5.0 --试算     :: 先看

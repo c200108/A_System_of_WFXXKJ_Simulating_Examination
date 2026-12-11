@@ -49,7 +49,7 @@ from ..security import (
 )
 from ..routers.classes import owned_class_ids
 from ..routers.take import _submit_out as submit_out
-from ..services.exam_rules import answer_seconds, check_submit, check_window, rank_of, window_state
+from ..services.exam_rules import answer_seconds, check_submit, check_window, light_subs, rank_of, window_state
 from ..services.exam import exam_duration, submission_scores
 from ..services import exam as exam_svc
 from ..services import logins, recycle, roster
@@ -385,13 +385,14 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
     owners = ({u.id: (u.name or u.username) for u in db.scalars(select(User).where(User.id.in_(owner_ids)))}
               if owner_ids else {})
 
+    # 名次只给看得到分数的那几场算；答卷只取几列，一条 SQL（2.37.2，原来整份答卷连作答一起搬）
+    light = light_subs(db, [e.id for e in exams if e.id in done and e.show_score])
     out = []
     for e in exams:
         sub = done.get(e.id)
         visible = sub is not None and e.show_score
-        rank = _class_rank(e, me) if visible else (None, None)
-        # 全体名次：exam.submissions 上面算班级名次时已经加载过，这里不多查库
-        whole = rank_of(e, sub) if visible else (None, None)     # rank_of 自己按每人最高分算
+        rank = _class_rank(e, me, light.get(e.id)) if visible else (None, None)
+        whole = rank_of(e, sub, light.get(e.id)) if visible else (None, None)     # rank_of 自己按每人最高分算
         out.append(
             StudentExamOut(
                 id=e.id,
@@ -426,10 +427,10 @@ def student_exams(me: Student = Depends(get_current_student), db: Session = Depe
     return out
 
 
-def _class_rank(exam: Exam, me: Student) -> tuple[int | None, int | None]:
-    """我在本班交卷同学里排第几（每人取最高分，并列同名次）。"""
+def _class_rank(exam: Exam, me: Student, rows=None) -> tuple[int | None, int | None]:
+    """我在本班交卷同学里排第几（每人取最高分，并列同名次）。rows：这场考试的轻量答卷行。"""
     best: dict[int, float] = {}
-    for s in exam.submissions:
+    for s in (exam.submissions if rows is None else rows):
         if s.student_id is None or s.student_class != me.student_class:
             continue
         best[s.student_id] = max(best.get(s.student_id, s.score or 0), s.score or 0)

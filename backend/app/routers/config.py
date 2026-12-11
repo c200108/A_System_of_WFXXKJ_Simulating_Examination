@@ -14,6 +14,7 @@ from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user, require_root
 from ..models import AppMeta, User
+from ..services.images import small_logo
 from ..services.netaddr import in_container, server_addresses
 from ..siteconfig import site
 
@@ -84,7 +85,8 @@ def get_config(db: Session = Depends(get_db)):
         "ui": ui_settings(db),
         "school": site.school.name,
         # 平台名称等门面文案，改 config.yaml 重启后端即生效，前端不用重新构建
-        "site": site.site.model_dump(),
+        # 校徽给小图（2.37.2）：原图可能有几兆，界面上最大只显示一百来像素
+        "site": {**site.site.model_dump(), "favicon": small_logo(site.site.favicon)},
         # 学生链接（考试、打字）拼这个前缀。为空时前端退回浏览器当前地址。
         "public_base_url": settings.public_url,
         "paper": {

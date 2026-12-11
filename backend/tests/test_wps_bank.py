@@ -240,3 +240,95 @@ def test_teacher_edited_task_is_kept():
     old = stem.parse_wps_generic(text)
     edited = [{**old["checks"][0], "desc": "老师改过的"}] + old["checks"][1:]
     assert stem.refresh_wps(text, old["env"], edited) is None
+
+
+# ================================================================ 风中的一棵树：图片移到那一段右侧（2.37.1）
+TIGHT = ('<wp:wrapTight wrapText="bothSides"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/>'
+         '<wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="21600"/><wp:lineTo x="21600" y="0"/>'
+         '<wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:wrapTight>')
+SQUARE = '<wp:wrapSquare wrapText="bothSides"/>'
+
+
+def _tree_state(*, wrap=TIGHT, pos="<wp:posOffset>0</wp:posOffset>", into=None, rel="column"):
+    """「风中的一棵树」做完前 4 问之外，只改图片：换成浮动（wrap）、水平位置 pos，
+    into 给了就把图片挪进含这段文字的段落（锚点跟着换段）。按学生端的读法读回来。"""
+    import re
+    import zipfile
+    import io as _io
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop"))
+    from client import docx as reader
+    got = wps_bank.lookup("风中的一棵树")
+    raw = docx_io.build_docx(got["env"])
+    zin = zipfile.ZipFile(_io.BytesIO(raw))
+    xml = zin.read("word/document.xml").decode("utf-8")
+    run = re.search(r"<w:r><w:drawing><wp:inline.*?</wp:inline></w:drawing></w:r>", xml).group(0)
+    new = (run.replace('<wp:inline distT="0" distB="0" distL="0" distR="0">',
+                       '<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" '
+                       'relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+                       f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{rel}">{pos}</wp:positionH>'
+                       '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>')
+              .replace('<wp:effectExtent l="0" t="0" r="0" b="0"/>',
+                       '<wp:effectExtent l="0" t="0" r="0" b="0"/>' + wrap)
+              .replace("</wp:inline>", "</wp:anchor>"))
+    xml = xml.replace(run, "" if into else new)
+    if into:
+        i = xml.index(into)
+        xml = xml[:i] + "</w:t></w:r>" + new + "<w:r><w:t>" + xml[i:]
+    out = _io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zout:
+        for item in zin.infolist():
+            data = xml.encode("utf-8") if item.filename == "word/document.xml" else zin.read(item.filename)
+            zout.writestr(item, data)
+    path = Path(__file__).parent / "_tmp_tree.docx"
+    try:
+        path.write_bytes(out.getvalue())
+        state = reader.read_docx(path)
+    finally:
+        path.unlink(missing_ok=True)
+    checks = {c["desc"]: c for c in got["checks"]}
+    res = {}
+    for d in ("大树图片环绕方式为紧密型环绕", "大树图片移到「我们很小的时候……」一段旁边"):
+        res[d] = sim.run_checks("wps", [checks[d]], state)["results"][0]["ok"]
+    return state, res
+
+
+TREE_NEAR = "大树图片移到「我们很小的时候……」一段旁边"
+TREE_WRAP = "大树图片环绕方式为紧密型环绕"
+
+
+def test_图片拖到右侧_锚点没动也算对():
+    state, r = _tree_state(pos="<wp:posOffset>3960000</wp:posOffset>")     # 110 毫米
+    shape = next(s for s in state["shapes"] if s["kind"] == "image")
+    assert shape["h_mm"] == 110 and shape["h_rel"] == "column"
+    assert r[TREE_WRAP] and r[TREE_NEAR]
+
+
+def test_图片右对齐也算对():
+    _, r = _tree_state(pos="<wp:align>right</wp:align>")
+    assert r[TREE_WRAP] and r[TREE_NEAR]
+
+
+def test_图片在左边_锚点也没挪_不算():
+    _, r = _tree_state(pos="<wp:posOffset>0</wp:posOffset>")
+    assert r[TREE_WRAP] and not r[TREE_NEAR]
+
+
+def test_图片挪进那一段_放在左边也算对():
+    _, r = _tree_state(into="大树好像也很高兴")
+    assert r[TREE_NEAR]
+
+
+def test_不是紧密型_环绕那一条不给分():
+    _, r = _tree_state(wrap=SQUARE, pos="<wp:posOffset>3960000</wp:posOffset>")
+    assert not r[TREE_WRAP] and r[TREE_NEAR]
+
+
+def test_老学生端没有水平位置_锚在相邻段也算():
+    """4.19.1 及以前的学生端不读水平位置，只能按锚点判：锚在前一段（非空）也算。"""
+    from app.services.sim import _shape_ok
+    paras = [{"text": "风中的一棵树"}, {"text": "第一段"}, {"text": ""}, {"text": "春天，它抽出"},
+             {"text": "我们很小的时候，常常在树下玩耍。"}, {"text": "后来"}]
+    a = {"op": "shape", "kind": "image", "near": "我们很小的时候，常常"}
+    assert _shape_ok({"kind": "image", "para": 3, "wrap": "tight"}, a, "图片", paras, {})[0]
+    assert _shape_ok({"kind": "image", "para": 5, "wrap": "tight"}, a, "图片", paras, {})[0]
+    assert not _shape_ok({"kind": "image", "para": 2, "wrap": "tight"}, a, "图片", paras, {})[0]

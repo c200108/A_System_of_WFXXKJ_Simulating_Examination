@@ -345,6 +345,8 @@ export const api = {
   exportScores: id => http.get(`/exams/${id}/export.xlsx`, { responseType: 'blob' }),
   // 错得最多的题：完整题干、每个选项、正确答案（2.29.1）
   exportHardest: id => http.get(`/exams/${id}/hardest.xlsx`, { responseType: 'blob' }),
+  // 按现在的判分规则重判机器判的操作题（2.37.1）：apply=false 只算不改
+  regradeSim: (id, apply = false) => http.post(`/exams/${id}/regrade-sim`, null, { params: { apply } }),
   // 删答卷（要改得动这场考试）：删掉的学生可以重新交卷
   deleteSubmission: (id, sid) => http.delete(`/exams/${id}/submissions/${sid}`),
   deleteSubmissions: (id, ids) => http.post(`/exams/${id}/submissions/delete`, { ids }),

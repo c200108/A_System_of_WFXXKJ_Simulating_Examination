@@ -24,10 +24,13 @@ import json
 import math
 import random
 import secrets
+import threading
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+
+from sqlalchemy import String, case, cast, delete, distinct, func, literal, or_, select
+from sqlalchemy.orm import object_session
 
 from .. import clock
 from ..models import Exam, ExamDraw, ExamSubmission
@@ -203,10 +206,12 @@ def _who(s: ExamSubmission) -> str:
     return f"nm:{s.student_class}/{s.student_name}"
 
 
-def rank_of(exam: Exam, sub: ExamSubmission) -> tuple[int, int]:
-    """这份答卷的分在全部交卷同学里排第几（每人取最高分）。返回 (名次, 人数)。并列算同一名。"""
+def rank_of(exam: Exam, sub: ExamSubmission, rows=None) -> tuple[int, int]:
+    """这份答卷的分在全部交卷同学里排第几（每人取最高分）。返回 (名次, 人数)。并列算同一名。
+
+    rows：这场考试的答卷（light_subs 取的轻量行即可）；不给就自己取（_rows_of）。"""
     best: dict[str, int] = {}
-    for s in exam.submissions:
+    for s in (_rows_of(exam) if rows is None else rows):
         k = _who(s)
         best[k] = max(best.get(k, s.score), s.score)
     me = max(best.get(_who(sub), sub.score), sub.score)
@@ -214,9 +219,121 @@ def rank_of(exam: Exam, sub: ExamSubmission) -> tuple[int, int]:
     return 1 + sum(1 for v in best.values() if v > me), len(best)
 
 
-def people_count(exam: Exam) -> int:
-    """交过卷的人数（一个人交几次只算一个）。"""
-    return len({_who(s) for s in exam.submissions})
+def people_count(exam: Exam, rows=None) -> int:
+    """交过卷的人数（一个人交几次只算一个）。rows 同 rank_of。"""
+    return len({_who(s) for s in (_rows_of(exam) if rows is None else rows)})
+
+
+def _rows_of(exam: Exam) -> list:
+    """这场考试的答卷：已经加载过就直接用，否则只取轻量几列（不搬作答和判分明细）。"""
+    if "submissions" in exam.__dict__:
+        return exam.submissions
+    db = object_session(exam)
+    if db is None:
+        return exam.submissions
+    return light_subs(db, [exam.id])[exam.id]
+
+
+# ---------------------------------------------------------------- 轻量答卷行（2.37.2）
+_LIGHT_COLS = (
+    ExamSubmission.id, ExamSubmission.exam_id, ExamSubmission.student_id, ExamSubmission.student_no,
+    ExamSubmission.student_name, ExamSubmission.student_class, ExamSubmission.score,
+    ExamSubmission.objective_total, ExamSubmission.subjective_total, ExamSubmission.graded_at,
+    ExamSubmission.submitted_at, ExamSubmission.draw_key,
+)
+
+
+def light_subs(db, exam_ids) -> dict[int, list]:
+    """几场考试的答卷，只取汇总、排名要用的几列，一条 SQL。返回 {考试 id: [行]}，没交卷的考试给空列表。
+
+    行可以像答卷对象一样用 .score、.student_id 等取值；review 一列 = 有送复核的填空题
+    （和 exam.has_review 同一口径，在数据库里判断，判分明细不用搬出来）。
+    """
+    ids = list(dict.fromkeys(int(i) for i in exam_ids))
+    out: dict[int, list] = {i: [] for i in ids}
+    if not ids:
+        return out
+    review = ExamSubmission.detail_json.like('%"review": true%').label("review")
+    for r in db.execute(select(*_LIGHT_COLS, review).where(ExamSubmission.exam_id.in_(ids))):
+        out[r.exam_id].append(r)
+    return out
+
+
+def light_awaiting(r) -> bool:
+    """轻量行版的 exam.awaiting：还等着老师批。"""
+    return r.graded_at is None and ((r.subjective_total or 0) > 0 or bool(r.review))
+
+
+def light_summary(rows) -> dict:
+    """考试列表、工作台要的汇总：份数、人数、均分、满分、待批阅份数（按轻量行在内存里算）。"""
+    n = len(rows)
+    return {
+        "count": n,
+        "people": people_count(None, rows),
+        "avg": round(sum(r.score or 0 for r in rows) / n, 1) if n else None,
+        "full": max(((r.objective_total or 0) + (r.subjective_total or 0) for r in rows), default=0),
+        "ungraded": sum(1 for r in rows if light_awaiting(r)),
+    }
+
+
+_EMPTY_SUMMARY = {"count": 0, "people": 0, "avg": None, "full": 0, "ungraded": 0}
+_ungraded_cache: dict = {}          # (考试 id, 指纹) -> 待批阅份数；本进程内，指纹变了自然失效
+_ungraded_lock = threading.Lock()
+
+
+def exam_summaries(db, exam_ids) -> dict[int, dict]:
+    """几场考试的汇总（同 light_summary 的口径），在数据库里聚合，一行答卷都不搬回来。
+
+    考试列表、工作台、指标卡用。「待批阅」要在判分明细里找送复核的填空题，这一步要扫明细，
+    结果按答卷指纹（份数、最大 id、已批份数、最近批阅时间）缓存在本进程，有人交卷、阅卷、删卷就重算。
+    """
+    ids = list(dict.fromkeys(int(i) for i in exam_ids))
+    out = {i: dict(_EMPTY_SUMMARY) for i in ids}
+    if not ids:
+        return out
+    S = ExamSubmission
+    who = case(
+        (S.student_id.isnot(None), literal("id:") + cast(S.student_id, String)),
+        (S.student_no != "", literal("no:") + S.student_no),
+        else_=literal("nm:") + S.student_class + literal("/") + S.student_name,
+    )
+    rows = db.execute(
+        select(S.exam_id, func.count(S.id), func.count(distinct(who)), func.sum(S.score),
+               func.max(S.objective_total + S.subjective_total), func.max(S.id),
+               func.count(S.graded_at), func.max(S.graded_at))
+        .where(S.exam_id.in_(ids)).group_by(S.exam_id)
+    ).all()
+    stale = []
+    for eid, n, people, total, full, max_id, n_graded, last_graded in rows:
+        fp = (eid, n, max_id, n_graded, str(last_graded))
+        out[eid] = {"count": n, "people": people,
+                    "avg": round(float(total or 0) / n, 1) if n else None,
+                    "full": round(float(full), 2) if full is not None else 0, "ungraded": 0, "_fp": fp}
+        with _ungraded_lock:
+            hit = _ungraded_cache.get(fp)
+        if hit is None:
+            stale.append(eid)
+        else:
+            out[eid]["ungraded"] = hit
+    if stale:
+        review = S.detail_json.like('%"review": true%')
+        got = dict(db.execute(
+            select(S.exam_id, func.count(S.id))
+            .where(S.exam_id.in_(stale), S.graded_at.is_(None), or_(S.subjective_total > 0, review))
+            .group_by(S.exam_id)
+        ).all())
+        with _ungraded_lock:
+            if len(_ungraded_cache) > 2000:
+                _ungraded_cache.clear()
+            for eid in stale:
+                out[eid]["ungraded"] = int(got.get(eid, 0))
+                _ungraded_cache[out[eid]["_fp"]] = out[eid]["ungraded"]
+    for v in out.values():
+        v.pop("_fp", None)
+        # 和按行算的口径一致：分数是整数时给整数（Points 列存的是 show() 过的值）
+        if isinstance(v["full"], float) and v["full"].is_integer():
+            v["full"] = int(v["full"])
+    return out
 
 
 # ---------------------------------------------------------------- 答卷用时（2.31.1）

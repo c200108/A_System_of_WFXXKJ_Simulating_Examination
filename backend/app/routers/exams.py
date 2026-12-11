@@ -43,34 +43,46 @@ from ..services.exam import (
     load_items,
     new_token,
     question_stats,
+    regrade_sim,
 )
 
-from ..services.exam_rules import all_items, fmt_seconds, items_for, people_count, window_state
+from ..services.exam_rules import (
+    all_items, exam_summaries, fmt_seconds, items_for, people_count, window_state,
+)
 
 router = APIRouter(prefix="/api/exams", tags=["考试"])
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _to_out(exam: Exam, db: Session | None = None) -> ExamOut:
+def _to_out(exam: Exam, db: Session | None = None, summ: dict | None = None,
+            class_ids: dict | None = None) -> ExamOut:
+    """summ：这场考试的答卷汇总（exam_summaries，列表页一次查好传进来）；class_ids：{班级名: id}（同上）。"""
     item = ExamOut.model_validate(exam)
-    subs = exam.submissions
-    item.submission_count = len(subs)
-    item.student_count = people_count(exam)
+    if summ is None and db is not None:
+        summ = exam_summaries(db, [exam.id])[exam.id]
+    if summ is None:   # 没给会话：按完整答卷算，口径一样
+        subs = exam.submissions
+        summ = {"count": len(subs), "people": people_count(exam, subs),
+                "avg": round(sum(s.score for s in subs) / len(subs), 1) if subs else None,
+                "full": max((s.objective_total + s.subjective_total for s in subs), default=0),
+                "ungraded": sum(1 for s in subs if exam_svc.awaiting(s))}
+    item.submission_count = summ["count"]
+    item.student_count = summ["people"]
     item.paper_duration = exam.paper.duration if exam.paper else ""
     item.state = window_state(exam)
-    item.avg_score = round(sum(s.score for s in subs) / len(subs), 1) if subs else None
-    item.full_score = max((s.objective_total + s.subjective_total for s in subs), default=0)
+    item.avg_score = summ["avg"]
+    item.full_score = summ["full"]
     # 还有几份卷子的操作题没批完。graded_at 只在**全批完**时才落，
     # 所以这个数不会因为批了一半就归零（见 grade_manual）。
-    item.ungraded_count = sum(1 for s in subs if exam_svc.awaiting(s))
+    item.ungraded_count = summ["ungraded"]
 
     # 存的是班级名（历史数据不受改名影响），界面上要回填下拉得换成 id
     names = [c.strip() for c in (exam.target_classes or "").split(",") if c.strip()]
     if names and db is not None:
-        rows = db.scalars(select(SchoolClass)).all()
-        by_name = {c.display: c.id for c in rows}
-        item.target_class_ids = [by_name[n] for n in names if n in by_name]
+        if class_ids is None:
+            class_ids = {c.display: c.id for c in db.scalars(select(SchoolClass)).all()}
+        item.target_class_ids = [class_ids[n] for n in names if n in class_ids]
     return item
 
 
@@ -239,9 +251,12 @@ def list_exams(user: User = Depends(get_current_user), db: Session = Depends(get
         else {}
     )
 
+    # 2.37.2：答卷汇总一条 SQL 只取几列，班级名表也只查一次（原来每场考试各查一遍、还整份搬答卷）
+    summ = exam_summaries(db, [e.id for e in rows])
+    class_ids = {c.display: c.id for c in db.scalars(select(SchoolClass)).all()}
     out = []
     for e in rows:
-        item = _to_out(e, db)
+        item = _to_out(e, db, summ[e.id], class_ids)
         owner = owners.get(e.created_by or 0)
         item.owner_name = (owner.name or owner.username) if owner else "未知"
         item.can_edit = _can_edit(db, e, user)
@@ -483,6 +498,31 @@ def delete_submission(
     if not _delete_subs(db, exam, [sub_id], user):
         raise HTTPException(status_code=404, detail="答卷不存在")
     return {"ok": True, "deleted": 1}
+
+
+@router.post("/{exam_id}/regrade-sim", summary="按现在的判分规则重判机器判的操作题")
+def regrade_sim_route(exam_id: int, apply: bool = False, user: User = Depends(get_current_user),
+                      db: Session = Depends(get_db)):
+    """改了操作题的判分规则后，把这场考试已交的答卷按新规则重判一遍（2.37.1）。
+
+    只重判机器判的操作题，老师亲手打过的分不动。apply=false（默认）只算不改，
+    返回会变的份数和明细，页面上先给老师看；apply=true 才写进去。要有这场考试的修改权。
+    """
+    exam = _get(db, exam_id, user, edit=True)
+    out, touched = [], 0
+    for sub in exam.submissions:
+        items, _ = items_for(db, exam, sub.draw_key)
+        changes = regrade_sim(sub, items)
+        if not changes:
+            continue
+        touched += 1
+        out.append({"sub_id": sub.id, "name": sub.student_name, "class": sub.student_class,
+                    "score": sub.score, "changes": changes})
+    if apply:
+        db.commit()
+    else:
+        db.rollback()
+    return {"applied": apply, "submissions": touched, "items": out}
 
 
 @router.post("/{exam_id}/submissions/delete", summary="批量删除答卷")

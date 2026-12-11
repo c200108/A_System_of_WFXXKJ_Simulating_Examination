@@ -106,3 +106,43 @@ def as_png(image_url: str) -> tuple[str, bytes] | None:
         return path.stem + ".png", out
     except Exception:                                   # noqa: BLE001
         return None                      # 图坏了不能连累整场考试导不出来
+
+
+# ---------------------------------------------------------------- 校徽小图（2.37.2）
+# 学校放进 data/uploads 的校徽常是几兆的原图（实测有 2.6 MB 的 png），而界面上最大也就显示
+# 一百来像素：侧栏、顶栏、登录页、标签页图标每次进站都要下载这一整张。这里按需生成一张
+# 256 像素的小图（文件名带原图修改时间，换图自动重做），公开配置里给小图的地址。
+LOGO_EDGE = 256
+LOGO_MIN_BYTES = 200 * 1024
+
+
+def small_logo(url: str) -> str:
+    """/uploads/xxx.png → 小图地址；不是本站上传目录里的大图、或者转不了，原样返回。"""
+    if not url or not url.startswith("/uploads/") or "?" in url:
+        return url
+    from urllib.parse import unquote
+
+    root = Path(settings.upload_dir).resolve()
+    src = (root / unquote(url[len("/uploads/"):])).resolve()
+    try:
+        if root not in src.parents or not src.is_file():
+            return url
+        st = src.stat()
+        if st.st_size < LOGO_MIN_BYTES:
+            return url
+        name = f"{src.stem}-{int(st.st_mtime)}-{LOGO_EDGE}.png"
+        dst = root / "_thumb" / name
+        if not dst.is_file():
+            from PIL import Image
+
+            with Image.open(src) as im:
+                im.thumbnail((LOGO_EDGE, LOGO_EDGE))
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_suffix(".tmp")
+                im.save(tmp, "PNG", optimize=True)
+                tmp.replace(dst)
+        from urllib.parse import quote
+
+        return "/uploads/_thumb/" + quote(name)
+    except Exception:  # noqa: BLE001 —— 转不了就用原图，不能让配置接口报错
+        return url

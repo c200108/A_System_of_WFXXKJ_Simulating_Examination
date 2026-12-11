@@ -401,6 +401,17 @@ def _drawing_shape(holder) -> dict | None:
     if holder.tag == WP + "inline":
         shape["wrap"] = "inline"
     else:
+        # 水平位置（4.19.2 / 4.20.1）：判「把图片移到某段文字右侧」用 —— 拖动图片时
+        # WPS 常不改锚点段落，只改这里的偏移量；右对齐则写 align
+        pos_h = holder.find(WP + "positionH")
+        if pos_h is not None:
+            shape["h_rel"] = str(pos_h.get("relativeFrom") or "")
+            align = pos_h.find(WP + "align")
+            off = pos_h.find(WP + "posOffset")
+            if align is not None and (align.text or "").strip():
+                shape["h_align"] = align.text.strip()
+            if off is not None and (off.text or "").strip():
+                shape["h_mm"] = round(_num(off.text) / EMU_MM, 1)
         shape["wrap"] = "front"
         for tag, name in WRAP_TAGS.items():
             if holder.find(WP + tag) is not None:

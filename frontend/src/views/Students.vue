@@ -62,10 +62,12 @@ async function load() {
     const params = {}
     if (query.class_id) params.class_id = query.class_id
     if (query.keyword.trim()) params.keyword = query.keyword.trim()
-    rows.value = await api.students(params)
-    setBadge('students', rows.value.length)
     if (isV2.value) api.v2StudentStats().then(r => (sstats.value = r)).catch(() => {})
-    classes.value = await api.classes(isAdmin.value ? {} : { mine: true })
+    // 名单和班级同时取（2.37.2，原来一个等一个）
+    const [list, cls] = await Promise.all([api.students(params), api.classes(isAdmin.value ? {} : { mine: true })])
+    rows.value = list
+    setBadge('students', list.length)
+    classes.value = cls
     page.value = 1   // 换了筛选条件就回第一页，否则会停在一个空页上
   } finally {
     loading.value = false

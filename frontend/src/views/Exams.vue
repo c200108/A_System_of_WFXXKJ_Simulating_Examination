@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { siteConfig } from '../siteConfig'
@@ -80,6 +80,32 @@ const shownSubs = computed(() => {
       String(s.student_no || '').toLowerCase().includes(k))
   )
 })
+
+// 成绩表分页（2.37.2）：几百上千份答卷一次全画出来，浏览器要卡好几秒，之后每次刷新、开对话框都卡。
+// 排序、筛选仍按全部答卷算，只画当前一页。排序由这里自己做（表头 sortable="custom"），
+// el-table 自带的排序只排当前页，翻页后顺序就乱了。
+const sortState = ref({ prop: 'score', order: 'descending' })
+const page = ref(1)
+const pageSize = ref(50)
+const SORTERS = {
+  score: (a, b) => (a.score || 0) - (b.score || 0),
+  student_class: (a, b) => byClass(a, b),
+  submitted_at: (a, b) => byTime(a, b),
+  duration_sec: (a, b) => byDuration(a, b)
+}
+const sortedSubs = computed(() => {
+  const { prop, order } = sortState.value
+  const cmp = order && SORTERS[prop]
+  if (!cmp) return shownSubs.value
+  const sign = order === 'ascending' ? 1 : -1
+  return shownSubs.value.slice().sort((a, b) => sign * cmp(a, b))
+})
+const pageSubs = computed(() => sortedSubs.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+watch([filterClass, keyword, timeRange, pageSize], () => (page.value = 1))
+function onSort({ prop, order }) {
+  sortState.value = { prop, order }
+  page.value = 1
+}
 
 // 样卷
 const paperDlg = ref(false)
@@ -170,19 +196,24 @@ function v2analysis(row) {
 async function load() {
   loading.value = true
   try {
-    exams.value = await api.exams()
-    setBadge('exams', exams.value.length)
+    // 几个接口同时取（2.37.2，原来一个等一个）
     if (isV2.value) api.v2ExamStats().then(r => (v2stats.value = r)).catch(() => {})
-    papers.value = await api.papers()
-    // 老师只能发给自己的班，所以下拉里只列自己的；管理员列全校
-    myClasses.value = await api.classes(isAdmin.value ? {} : { mine: true })
+    const [list, ps, cls] = await Promise.all([
+      api.exams(),
+      api.papers(),
+      // 老师只能发给自己的班，所以下拉里只列自己的；管理员列全校
+      api.classes(isAdmin.value ? {} : { mine: true })
+    ])
+    exams.value = list
+    setBadge('exams', list.length)
+    papers.value = ps
+    myClasses.value = cls
   } finally {
     loading.value = false
   }
 }
 onMounted(async () => {
-  await loadPublicBase()
-  await load()
+  await Promise.all([loadPublicBase(), load()])
   // 工作台「发布考试」「成绩」带过来的
   if (route.query.publish) openPublish()
   const sid = Number(route.query.scores)
@@ -277,10 +308,13 @@ async function openScores(exam) {
     keyword.value = ''
     timeRange.value = null
   }
+  if (current.value?.id !== exam.id) page.value = 1
   selected.value = []
   current.value = exam
+  // 成绩和统计同时取（原来一个等一个）；成绩先回来就先画表，统计（错得最多的题）随后补上
+  const statsReq = api.examStats(exam.id).then(r => (stats.value = r))
   subs.value = await api.submissions(exam.id)
-  stats.value = await api.examStats(exam.id)
+  await statsReq
   if (isV2.value) {
     await nextTick()
     document.getElementById('exam-scores')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -455,6 +489,34 @@ async function exportDeskPack(row) {
   // 这个按钮是给"机房网断了"准备的 —— 导出来拷过去，照样能考，考完收 .ans。
   await download(api.exportDeskPack(row.id), `${row.title}.ekb`)
   ElMessage.success('考试包已下载，拷到学生机上和 exe 放一起即可离线开考')
+}
+
+/** 操作题的判分规则改过后，按新规则重判这场考试已交的答卷：先算一遍给老师看会变几份，确认了再写进去。
+ *  只动机器判的操作题，老师亲手打过的分不变（2.37.1） */
+async function regradeSim() {
+  const exam = current.value
+  const dry = await api.regradeSim(exam.id, false)
+  if (!dry.submissions) {
+    ElMessage.success('按现在的判分规则重判了一遍，没有答卷的分数需要改')
+    return
+  }
+  const lines = dry.items.slice(0, 8).map(s => {
+    const c = s.changes.map(x => `${x.before} → ${x.after}`).join('，')
+    return `${s.class || ''} ${s.name}：操作题 ${c}`
+  })
+  if (dry.items.length > 8) lines.push(`……共 ${dry.items.length} 份`)
+  try {
+    await ElMessageBox.confirm(
+      `按现在的判分规则重判机器判的操作题，有 ${dry.submissions} 份答卷的分数会变：\n\n${lines.join('\n')}\n\n老师亲手打过的分不变。确定改吗？`,
+      '重判操作题',
+      { type: 'warning', confirmButtonText: '确定重判', cancelButtonText: '先不改' }
+    )
+  } catch {
+    return
+  }
+  const done = await api.regradeSim(exam.id, true)
+  ElMessage.success(`已重判 ${done.submissions} 份答卷`)
+  openScores(exam)
 }
 
 /** 错得最多的题导出 Excel：按正确率从低到高，完整题干、选项、正确答案、答错的人最多选了什么 */
@@ -742,6 +804,7 @@ const hardest = computed(() => {
         <div>
           <el-button size="small" @click="openScores(current)">刷新</el-button>
           <el-button size="small" @click="openPaper">样卷</el-button>
+          <el-button v-if="current.can_edit" size="small" @click="regradeSim">重判操作题</el-button>
           <el-button size="small" type="success" @click="isV2 ? v2analysis(current) : openAnalysis(current)">成绩分析</el-button>
           <el-button size="small" type="primary" @click="exportScores">导出成绩 Excel</el-button>
         </div>
@@ -757,8 +820,9 @@ const hardest = computed(() => {
       <div class="k"><span>最低</span><b>{{ stats.min_score ?? '—' }}</b></div>
     </div>
 
-    <el-row :gutter="16">
-      <el-col :span="14">
+    <!-- 2.37.2：按成绩区实际宽度排，放不下两栏时「错得最多的题」自动挪到下面（原来窄屏两栏硬挤） -->
+    <div class="sc-cols">
+      <div class="sc-l">
         <div class="sub-t">学生成绩</div>
         <el-empty v-if="!subs.length" description="还没有人交卷" :image-size="60" />
         <template v-else>
@@ -795,33 +859,35 @@ const hardest = computed(() => {
           >删除选中的 {{ selected.length }} 份</el-button>
         </div>
         <el-table
-          :data="shownSubs"
+          :data="pageSubs"
           border
           size="small"
           max-height="420"
           row-key="id"
+          class="sc-table"
+          scrollbar-always-on
           :default-sort="{ prop: 'score', order: 'descending' }"
+          @sort-change="onSort"
           @selection-change="rows => (selected = rows)"
         >
           <el-table-column v-if="current.can_edit" type="selection" width="36" reserve-selection />
-          <el-table-column prop="student_name" label="姓名" width="90" />
+          <el-table-column prop="student_name" label="姓名" min-width="90" />
           <!-- 班级、交卷时间都能点表头升降序（2.27.0） -->
           <el-table-column
             prop="student_class"
             label="班级"
-            width="110"
+            min-width="96"
             show-overflow-tooltip
-            sortable
-            :sort-method="byClass"
+            sortable="custom"
           />
-          <el-table-column prop="student_no" label="学号" width="110" show-overflow-tooltip />
-          <el-table-column prop="score" label="总分" width="84" sortable>
+          <el-table-column prop="student_no" label="学号" min-width="100" show-overflow-tooltip />
+          <el-table-column prop="score" label="总分" min-width="92" sortable="custom">
             <template #default="{ row }">
               <b :class="passed(row) ? 'ok' : 'no'">{{ row.score }}</b>
               <span v-if="row.full_score" class="of">/{{ row.full_score }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="客观 / 操作" width="118">
+          <el-table-column label="客观 / 操作" min-width="156">
             <template #default="{ row }">
               <template v-if="row.full_score">
                 {{ row.objective_score }}<span class="of">/{{ row.objective_total }}</span>
@@ -836,12 +902,12 @@ const hardest = computed(() => {
               <span v-else class="of">{{ row.right_count }} / {{ row.objective_count }} 题</span>
             </template>
           </el-table-column>
-          <el-table-column prop="submitted_at" label="交卷时间" min-width="128" sortable :sort-method="byTime">
+          <el-table-column prop="submitted_at" label="交卷时间" min-width="128" sortable="custom">
             <template #default="{ row }">
               {{ String(row.submitted_at).replace('T', ' ').slice(5, 19) }}
             </template>
           </el-table-column>
-          <el-table-column prop="duration_sec" label="答卷用时" width="104" sortable :sort-method="byDuration">
+          <el-table-column prop="duration_sec" label="答卷用时" min-width="106" sortable="custom">
             <template #default="{ row }">
               <span :class="{ of: row.duration_sec == null }">{{ fmtDuration(row.duration_sec) }}</span>
             </template>
@@ -856,10 +922,21 @@ const hardest = computed(() => {
             </template>
           </el-table-column>
         </el-table>
+        <el-pagination
+          v-if="sortedSubs.length > 50"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          class="sc-pager"
+          small
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :page-sizes="[50, 100, 200]"
+          :total="sortedSubs.length"
+        />
         </template>
-      </el-col>
+      </div>
 
-      <el-col :span="10">
+      <div class="sc-r">
         <div class="sub-t">
           错得最多的题
           <el-button v-if="hardest.length" link type="primary" size="small" @click="exportHardest">
@@ -868,7 +945,7 @@ const hardest = computed(() => {
         </div>
         <el-empty v-if="!hardest.length" description="等有人交卷后这里会列出来" :image-size="60" />
         <!-- 题干完整显示、自动折行；题多了表格自己上下滚（2.29.1） -->
-        <el-table v-else :data="hardest" border size="small" max-height="460" class="hardest">
+        <el-table v-else :data="hardest" border size="small" max-height="460" class="hardest" scrollbar-always-on>
           <el-table-column type="index" label="#" width="42" />
           <el-table-column prop="stem" label="题干" min-width="200" />
           <el-table-column prop="answer" label="答案" width="62" />
@@ -882,8 +959,8 @@ const hardest = computed(() => {
           </el-table-column>
         </el-table>
         <p class="note">这里列正确率最低的 20 道；「导出完整题目」导出全部作答过的题（完整题干和选项）。</p>
-      </el-col>
-    </el-row>
+      </div>
+    </div>
   </el-card>
 
   <!-- 发布 -->
@@ -1498,4 +1575,11 @@ const hardest = computed(() => {
 .rename {
   vertical-align: baseline;
 }
+/* 成绩区两栏（2.37.2）：按容器宽度换行，不用 flex gap（机房 Chrome 69 不认） */
+.sc-cols { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+.sc-l { flex: 14 1 660px; min-width: 0; margin: 0 8px; }
+.sc-r { flex: 10 1 420px; min-width: 0; margin: 0 8px; }
+.sc-r .sub-t { margin-top: 0; }
+.sc-cols > .sc-r { margin-top: 0; }
+.sc-pager { margin: 10px 0 14px; justify-content: flex-end; flex-wrap: wrap; }
 </style>

@@ -719,13 +719,39 @@ def _check_shape(a: dict, state: dict, paras: list):
         return False, f"找不到{label}" + (f"「{a['has']}」" if a.get("has") else "")
     why = ""
     for sh in found:
-        ok, why = _shape_ok(sh, a, label, paras)
+        ok, why = _shape_ok(sh, a, label, paras, state)
         if ok:
             return True, why
     return False, why
 
 
-def _shape_ok(sh: dict, a: dict, label: str, paras: list):
+def _on_right(sh: dict, state: dict) -> bool:
+    """图片在不在正文右半边（2.37.1）。
+
+    学生拖动图片时，WPS / Word 常常只改图片的水平位置，不改它锚在哪一段，所以锚点判不出
+    「移到了右侧」。这里看水平位置：右对齐算；按偏移量算的，图片中线过了正文（相对页面时是
+    纸张）宽度的一半也算。读不到水平位置（4.19.1 及以前的学生端不读这一项）就返回 False。
+    """
+    align = str(sh.get("h_align") or "").lower()
+    if align in ("right", "outside"):
+        return True
+    if align or sh.get("h_mm") is None:
+        return False
+    page = state.get("page") or {}
+    size = PAPER_SIZES.get(str(page.get("size") or "A4"), PAPER_SIZES["A4"])
+    width_mm = (size[1] if str(page.get("orient") or "") == "landscape" else size[0]) / 1440 * 25.4
+    left = float(page.get("left") or 3.18) * 10
+    right = float(page.get("right") or 3.18) * 10
+    rel = str(sh.get("h_rel") or "column")
+    center = float(sh.get("h_mm") or 0) + float(sh.get("width_mm") or 0) / 2
+    if rel == "page":
+        return center > width_mm / 2
+    if rel in ("column", "margin", "character", "insideMargin"):
+        return center > (width_mm - left - right) / 2
+    return False
+
+
+def _shape_ok(sh: dict, a: dict, label: str, paras: list, state: dict | None = None):
     for key, name in (("width_mm", "宽度"), ("height_mm", "高度")):
         if key in a and abs(float(sh.get(key) or 0) - float(a[key])) > 1.0:
             return False, f"{label}{name}是 {sh.get(key) or 0} 毫米，要求 {a[key]} 毫米"
@@ -740,16 +766,15 @@ def _shape_ok(sh: dict, a: dict, label: str, paras: list):
         if not fonts or not all(same_font(f or "宋体", a["font"]) for f in fonts):
             return False, f"{label}里文字的字体不是{a['font']}"
     if "near" in a:
-        # 「把图片移到某段文字的右侧」：图片得锚在那一段（或紧挨着的一段）上
-        # 锚在那一段上；或者锚在紧挨着它的一个**空段**上（图片原来单独占的那一段）
+        # 「把图片移到某段文字的右侧」（2.37.1 放宽）：下面任一条成立就算对 ——
+        #   ① 图片锚在那一段上，或锚在紧挨着它的前一段 / 后一段上；
+        #   ② 图片在正文右半边（右对齐，或中线过了正文宽度一半，见 _on_right）。
+        # 以前只认 ①，而且相邻的只认空段：学生把图片拖到那一段右边，WPS 常不改锚点，怎么放都判不过
         key = loose_text(a["near"])
         at = int(sh.get("para") or 0)
         spots = [i for i, p in enumerate(paras) if key and key in loose_text(p.get("text"))]
-
-        def empty(i):
-            return 0 <= i < len(paras) and not loose_text(paras[i].get("text"))
-        if not any(at == i or (abs(at - i) == 1 and empty(at)) for i in spots):
-            return False, f"{label}不在「{a['near'][:10]}…」那一段旁边"
+        if not (any(abs(at - i) <= 1 for i in spots) or _on_right(sh, state or {})):
+            return False, f"{label}不在「{a['near'][:10]}…」那一段右侧"
     return True, f"{label}设置对了"
 
 
