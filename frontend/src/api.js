@@ -360,6 +360,8 @@ export const api = {
 
   // 打字训练
   typingConfig: () => http.get('/typing/config'),
+  typingGamesSwitch: () => http.get('/typing/games-switch'),
+  setTypingGamesSwitch: enabled => http.put('/typing/games-switch', { enabled }),
   // 打字入门的课程表（2.25.3）
   typingKeyboardLessons: () => http.get('/typing/keyboard-lessons', { silent: true }),
   typingPassage: (mode, difficulty) =>

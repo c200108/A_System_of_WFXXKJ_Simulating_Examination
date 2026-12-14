@@ -751,6 +751,8 @@ class TypingConfigOut(BaseModel):
     passage_per_minute: int = 0
     # 2.23.1：练习中多久同步一次输入内容（秒）。旧服务端没有这一项
     sync_interval_sec: float = 1.5
+    # 2.37.3：教师端开了趣味打字游戏才有闯关游戏；旧服务端没有这一项，前端当作关
+    games_enabled: bool = False
 
 
 TYPING_ANSWER_MAX = 20000
