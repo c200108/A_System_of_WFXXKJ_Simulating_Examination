@@ -15,6 +15,7 @@ import CloudCard from '../components/CloudCard.vue'
 import RecycleBin from '../components/RecycleBin.vue'
 import SystemMaintenance from '../components/SystemMaintenance.vue'
 import ThemePicker from '../components/ThemePicker.vue'
+import TypingGamesSwitch from '../components/TypingGamesSwitch.vue'
 import { isV2 } from '../uiLayout'
 import V2Icon from '../v2/V2Icon.vue'
 import { useV2Head } from '../v2/store'
@@ -285,6 +286,12 @@ async function savePassword() {
       <template #header><span class="ch">🛠 数据备份与系统更新</span></template>
       <ThemePicker />
       <SystemMaintenance />
+    </el-card>
+
+    <!-- 趣味打字游戏总开关（2.37.3）：管理员都能改，机房版也靠这个显示 -->
+    <el-card v-if="user?.role === 'admin'" shadow="never" class="bincard">
+      <template #header><span class="ch">🎮 趣味打字游戏</span></template>
+      <TypingGamesSwitch />
     </el-card>
 
     <el-card ref="binCard" shadow="never" class="bincard">

@@ -14,7 +14,7 @@
  * 速度/正确率/星级/用时都由后端算（2.23.1 起连原始量也不报了）：开练向服务端领会话，
  * 练习中隔一两秒同步输入内容，交成绩只交会话 id 和最终内容。见 typingSession.js。
  */
-import { computed, onMounted, onUnmounted, reactive, ref, nextTick, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, nextTick, watch } from 'vue'
 // 弹窗和提示走主题包装（用法与 element-plus 相同，只是带上当前主题的样子）
 import { ElMessage, ElMessageBox } from '../../typingThemes/dialogs'
 import { api } from '../../api'
@@ -30,7 +30,6 @@ import TqPinyinHint from '../../components/typing/TqPinyinHint.vue'
 import TqResult from '../../components/typing/TqResult.vue'
 import TqCombo from '../../components/typing/TqCombo.vue'
 import TqSplit from '../../components/typing/TqSplit.vue'
-import TqGame from '../../components/typing/TqGame.vue'
 import { gameSettings } from '../../typingGame/config'
 import { typingTheme } from '../../typingThemes'
 import { createTypingFx } from '../../typingFx'
@@ -346,7 +345,10 @@ function switchMode(m) {
 // ---------- 界面（只读上面的状态，不改计分）----------
 const theme = typingTheme()
 const fx = createTypingFx()
-// 专注模式（只在英文、中文打字出现）：默认开；关掉后右边出闯关小游戏，记在本机。练习中不能切
+// 闯关小游戏的代码、样式、字体按需下载（2.37.3）：教师端没开趣味打字游戏、或学生开着专注模式时一点都不取
+const TqGame = defineAsyncComponent(() => import('../../components/typing/TqGame.vue'))
+// 专注模式（只在英文、中文打字出现）：默认开；关掉后右边出闯关小游戏，记在本机。练习中不能切。
+// 教师端「系统设置」没开趣味打字游戏时一直是专注模式，学生点开关只提示老师没开
 const FOCUS_KEY = 'typingFocus'
 let focusSaved = true
 try {
@@ -356,7 +358,9 @@ try {
 }
 const focusMode = ref(focusSaved)
 const game = computed(() => gameSettings(conf.value, mode.value, me.difficulty))
-const canGame = computed(() => (mode.value === 'english' || mode.value === 'chinese') && game.value.enabled)
+const gameMode = computed(() => mode.value === 'english' || mode.value === 'chinese')
+const canGame = computed(() => gameMode.value && game.value.enabled)
+const focusOn = computed(() => focusMode.value || !game.value.enabled)
 const splitOn = computed(() => canGame.value && !focusMode.value)
 // 键盘提示（英文、中文打字）：默认关，开了在输入框下面显示键盘——英文提示下一个字母，中文提示下一个字的拼音按键。记在本机
 const KB_KEY = 'typingKbHint'
@@ -379,6 +383,7 @@ function toggleKbHint() {
 const pyComp = ref('')
 function toggleFocus() {
   if (running.value) return
+  if (!game.value.enabled) return ElMessage.warning('老师没有开启趣味打字游戏，现在只能用专注模式')
   focusMode.value = !focusMode.value
   try {
     localStorage.setItem(FOCUS_KEY, focusMode.value ? '1' : '0')
@@ -516,8 +521,8 @@ onUnmounted(() => {
           :disabled="isFree || running"
         />
         <div class="tq-grow" />
-        <label v-if="canGame" class="tq-switch" :title="running ? '练习中不能切换' : '关掉专注模式，右边会出现闯关小游戏'">
-          <button type="button" role="switch" :aria-checked="focusMode" :disabled="running" @click="toggleFocus" />
+        <label v-if="gameMode" class="tq-switch" :title="running ? '练习中不能切换' : canGame ? '关掉专注模式，右边会出现闯关小游戏' : '老师没有开启趣味打字游戏'">
+          <button type="button" role="switch" :aria-checked="focusOn" :disabled="running" @click="toggleFocus" />
           专注模式
         </label>
         <label v-if="mode === 'english' || mode === 'chinese'" class="tq-switch" title="打开后输入框下面显示键盘，提示下一个该按的键">

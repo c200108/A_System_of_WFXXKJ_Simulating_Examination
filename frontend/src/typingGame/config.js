@@ -25,7 +25,8 @@ export function gameSettings(conf, mode, difficulty) {
   const games = (conf?.games || DEFAULT_GAMES).filter(g => g.on !== false && g[key] !== false)
   const speeds = conf?.target_speeds || DEFAULT_TARGET_SPEEDS
   return {
-    enabled: conf?.games_enabled !== false && games.length > 0,
+    // 2.37.3 起由教师端「系统设置」总开关决定，默认关；旧服务端不带这一项也当作关
+    enabled: conf?.games_enabled === true && games.length > 0,
     games,
     targetSpeed: speeds[module]?.[difficulty] || DEFAULT_TARGET_SPEEDS[module][difficulty] || 60,
     starBase: DEFAULT_STAR_BASE[difficulty] || 68,

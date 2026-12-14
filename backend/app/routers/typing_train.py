@@ -20,14 +20,15 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from openpyxl import Workbook
+from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import clock
 from ..database import get_db
-from ..deps import get_current_user, get_optional_student, require_delete_permission
+from ..deps import get_current_user, get_optional_student, require_delete_permission, require_admin
 from ..models import (
-    SchoolClass, Student, TypingRecord, TypingSession, TypingText, TypingTheme, User,
+    AppMeta, SchoolClass, Student, TypingRecord, TypingSession, TypingText, TypingTheme, User,
 )
 from ..schemas import (
     IdsIn,
@@ -84,8 +85,40 @@ def _stars(accuracy: int, speed: int, difficulty: str) -> int:
 
 
 # ---------------------------------------------------------------- 学生端（公开）
+# ---------------------------------------------------------------- 趣味打字游戏总开关（2.37.3）
+# 教师端「系统设置」里开关，存在 app_meta。默认关：关着时打字页只有专注模式，不下载游戏的代码和素材，
+# 学生点「专注模式」想关掉会提示老师没开。
+GAMES_KEY = "typing_games"
+
+
+def games_on(db: Session) -> bool:
+    row = db.get(AppMeta, GAMES_KEY)
+    return bool(row and row.value == "1")
+
+
+class _GamesIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/games-switch", summary="趣味打字游戏开没开（要登录）")
+def get_games_switch(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return {"enabled": games_on(db)}
+
+
+@router.put("/games-switch", summary="开关趣味打字游戏（管理员）")
+def set_games_switch(body: _GamesIn, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    row = db.get(AppMeta, GAMES_KEY)
+    value = "1" if body.enabled else "0"
+    if row:
+        row.value = value
+    else:
+        db.add(AppMeta(key=GAMES_KEY, value=value))
+    db.commit()
+    return {"enabled": body.enabled}
+
+
 @router.get("/config", response_model=TypingConfigOut, summary="取练习配置与文本（公开）")
-def get_config():
+def get_config(db: Session = Depends(get_db)):
     _enabled()
     c = site.typing
     return TypingConfigOut(
@@ -99,6 +132,7 @@ def get_config():
         submit_interval_sec=c.submit_interval_sec,
         passage_per_minute=c.passage_per_minute,
         sync_interval_sec=SYNC_INTERVAL,
+        games_enabled=games_on(db),
     )
 
 

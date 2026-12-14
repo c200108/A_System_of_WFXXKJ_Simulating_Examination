@@ -4,6 +4,7 @@
  *
  * - 界面与字体、数据备份、系统更新、学生客户端：只有部署时建的系统管理员（is_root）看得到，
  *   和经典版「我的账号」里一样，接口也只认这个账号；
+ * - 趣味打字游戏：管理员都能开关（机房版没有「系统管理员」之分，也靠这个显示）；
  * - 数据回收站：人人都有，老师只看到自己删的。
  * 经典版「我的账号」不变，两边是同一组组件。
  */
@@ -13,6 +14,7 @@ import { currentUser } from '../auth'
 import RecycleBin from '../components/RecycleBin.vue'
 import SystemMaintenance from '../components/SystemMaintenance.vue'
 import ThemePicker from '../components/ThemePicker.vue'
+import TypingGamesSwitch from '../components/TypingGamesSwitch.vue'
 import { localLayout, setLocalLayout, siteLayout } from '../uiLayout'
 
 // 这台电脑自己用哪个界面（原来在右上角账号菜单里，2.35.0 起放这里）：跟全站 / 经典版 / v2
@@ -23,6 +25,7 @@ const mine = computed({
 
 const route = useRoute()
 const root = computed(() => !!currentUser.value?.is_root)
+const admin = computed(() => currentUser.value?.role === 'admin')
 
 const MENU = computed(() => [
   ...(root.value
@@ -33,6 +36,7 @@ const MENU = computed(() => [
         ['set-client', '学生客户端']
       ]
     : []),
+  ...(admin.value ? [['set-games', '趣味打字游戏']] : []),
   ['set-local', '本机界面'],
   ['set-bin', '数据回收站']
 ])
@@ -91,6 +95,13 @@ onBeforeUnmount(() => {
         </div>
         <SystemMaintenance v2 />
       </template>
+      <div v-if="admin" id="set-games" class="v2-card">
+        <div class="v2-card-h">
+          <h3>趣味打字游戏</h3>
+          <span class="sub">学生打字页（英文、中文）关掉专注模式后右边的闯关小游戏；关着时不加载游戏资源，机房集体打字更流畅</span>
+        </div>
+        <div class="v2-card-b"><TypingGamesSwitch /></div>
+      </div>
       <div id="set-local" class="v2-card">
         <div class="v2-card-h">
           <h3>本机界面</h3>
