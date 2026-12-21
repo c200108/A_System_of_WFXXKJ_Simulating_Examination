@@ -41,7 +41,8 @@ def test_内置主题信息生活_现有文本都归它(client, auth):
     b = _builtin(client, auth)
     assert b["name"] == "信息生活" and b["is_enabled"] and b["total"] > 0
     texts = client.get(f"{API}/texts", headers=auth).json()
-    assert texts and all(t["theme_id"] == b["id"] for t in texts)
+    plain = [t for t in texts if not t["title"]]   # 篇目（2.38.0）归古诗词等四个主题
+    assert plain and all(t["theme_id"] == b["id"] for t in plain)
     # 不给主题新增的也归它
     got = client.post(f"{API}/texts", headers=auth, json={
         "mode": "chinese", "difficulty": "主题·默认", "content": "不选主题新增的这段文本归信息生活。"}).json()

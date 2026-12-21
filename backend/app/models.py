@@ -591,6 +591,7 @@ class TypingSession(Base):
     student_class: Mapped[str] = mapped_column(String(64))
     module: Mapped[str] = mapped_column(String(16))  # 键盘 / 英文 / 中文
     difficulty: Mapped[str] = mapped_column(String(16), default="")
+    article: Mapped[str] = mapped_column(String(64), default="", server_default="")  # 点名练的篇目标题（2.38.0）
     target: Mapped[str] = mapped_column(BIG_JSON)  # 这次的练习原文
     time_limit: Mapped[int] = mapped_column(Integer, default=0)  # 分钟，0 = 不限时（exe）
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
@@ -628,6 +629,7 @@ class TypingRecord(Base):
     accuracy: Mapped[int] = mapped_column(Integer, default=0)  # 百分比
     duration: Mapped[int] = mapped_column(Integer, default=0)  # 秒
     typed_chars: Mapped[int] = mapped_column(Integer, default=0)  # 实际敲了多少
+    article: Mapped[str] = mapped_column(String(64), default="", server_default="")  # 练的篇目（2.38.0，随机拼段为空）
     stars: Mapped[int] = mapped_column(Integer, default=0)  # 0~3
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=now_local, server_default=func.now(), index=True
@@ -685,6 +687,11 @@ class TypingText(Base):
     content_hash: Mapped[str] = mapped_column(String(64), unique=True)  # 查重
     source: Mapped[str] = mapped_column(String(32), default="自定义")  # 内置 / 自定义 / 导入
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    # 篇目（2.38.0）：有标题的是一整篇文章（古诗文、课文选段），学生可以点名练这一篇；
+    # 随机练习拼段时不抽篇目（见 typing_texts.build_passage）。没标题的是原来的短段落
+    title: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    author: Mapped[str] = mapped_column(String(128), default="", server_default="")  # 作者（朝代）
+    origin: Mapped[str] = mapped_column(String(512), default="", server_default="")  # 底本 / 出处
     # 所属主题。为空 = 内置的「信息生活」（删掉某个主题时它下面的文本就置空，回收站还原时再接回去）
     theme_id: Mapped[int | None] = mapped_column(
         ForeignKey("typing_themes.id", ondelete="SET NULL"), nullable=True, index=True
@@ -928,7 +935,7 @@ class DataRecord(Base):
     payload: Mapped[str] = mapped_column(BIG_JSON, default="{}")
     source_ip: Mapped[str] = mapped_column(String(64), default="")
     device_id: Mapped[str] = mapped_column(String(80), default="")
-    origin: Mapped[str] = mapped_column(String(255), default="")
+    origin: Mapped[str] = mapped_column(String(512), default="")
     user_agent: Mapped[str] = mapped_column(String(255), default="")
     flag: Mapped[str] = mapped_column(String(8), default="normal")             # normal / invalid
     # 「只算最新一条」时，同一学生同一活动更早的提交标成被替代：表里照样能看，统计不算

@@ -374,6 +374,8 @@ export const api = {
     http.get('/typing/passage', { params: { mode, difficulty } }),
   // 计分练习（2.23.1）：开练领会话 → 练习中同步内容 → 交成绩只交会话 id 和最终内容
   typingStart: data => http.post('/typing/sessions', data),
+  // 中文打字可点名练的篇目（2.38.0）：只有标题、作者、难度、字数
+  typingArticles: () => http.get('/typing/articles', { silent: true }),
   // 后台悄悄同步：出错不弹窗，由 typingSession.js 自己判断要不要停
   typingProgress: data => http.post('/typing/sessions/progress', data, { silent: true, timeout: 10000 }),
   typingSubmit: data => http.post('/typing/records', data),

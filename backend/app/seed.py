@@ -19,7 +19,7 @@ from .changelog_seed import seed_changelog
 from .services.exam import settle_submission
 from .services.literacy import EXAM_SCOPES, ensure_scopes, seed_literacy
 from .services.supplement import seed_supplement
-from .services.typing_texts import ensure_default_theme, seed_from_config
+from .services.typing_texts import ensure_default_theme, seed_articles, seed_from_config
 from .siteconfig import site
 
 
@@ -92,6 +92,10 @@ def seed(supplement: bool = True) -> None:
         if n:
             print(f"[seed] 打字文本已导入 {n} 段")
         ensure_default_theme(db)  # 内置主题「信息生活」，没归主题的文本归它
+        n = seed_articles(db)      # 古诗词 / 古文启蒙 / 中小学课文 / 美文词句 的整篇篇目（2.38.0），只导一次
+        db.commit()
+        if n:
+            print(f"[seed] 打字篇目已导入 {n} 篇")
 
         # 补充题跟着代码走：库里没有就补上（按题干查重，老师删了的不会再冒出来）
         n = seed_supplement(db) if supplement else 0

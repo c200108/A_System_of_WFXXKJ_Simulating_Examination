@@ -13,13 +13,15 @@ theme_id 为空的文本当内置的「信息生活」算。
 """
 
 import hashlib
+import json
 import random
 import re
+from pathlib import Path
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ..models import TypingText, TypingTheme
+from ..models import AppMeta, TypingText, TypingTheme
 from ..siteconfig import site
 
 # txt 批量导入：一行一段；空行分隔的多行会被拼成一段（方便贴长文）
@@ -173,6 +175,7 @@ def build_passage(db: Session, mode: str, difficulty: str, rng=None) -> str:
             TypingText.mode == mode,
             TypingText.difficulty == difficulty,
             TypingText.is_active.is_(True),
+            TypingText.title == "",     # 整篇的篇目只供点名练，不拆开拼段（2.38.0）
         )
     ).all()
     if not rows:
@@ -195,3 +198,77 @@ def build_passage(db: Session, mode: str, difficulty: str, rng=None) -> str:
     count = min(len(pool), rng.randint(min(lo, hi), max(lo, hi)))
     sep = " " if mode == "english" else ""
     return sep.join(pool[:count]).rstrip()
+
+
+# ---------------- 篇目（2.38.0） ----------------
+# 古诗词、古文启蒙、中小学课文、美文词句四个主题下的整篇文章：学生在中文打字页点名练某一篇。
+# 底本见 typing_articles.json 的 origin（古诗文用统编教材通行本，与维基文库逐字比对过）。
+ARTICLES_FILE = Path(__file__).with_name("typing_articles.json")
+ARTICLE_THEMES = ("古诗词", "古文启蒙", "中小学课文", "美文词句")
+_ARTICLES_KEY = "typing_articles_v1"
+
+
+def seed_articles(db: Session) -> int:
+    """篇目导入一次（AppMeta 记着做过了）：老师后来删掉或改掉的不会被启动流程再加回来。
+    同样内容已经在库里的（按 content_hash）不重复插入。返回新增几篇。调用方负责 commit。"""
+    if db.get(AppMeta, _ARTICLES_KEY) is not None:
+        return 0
+    items = json.loads(ARTICLES_FILE.read_text(encoding="utf-8"))
+    themes = {}
+    top = db.scalar(select(TypingTheme.sort_order).order_by(TypingTheme.sort_order.desc()).limit(1)) or 0
+    for i, name in enumerate(ARTICLE_THEMES, 1):
+        row = db.scalar(select(TypingTheme).where(TypingTheme.name == name))
+        if row is None:
+            row = TypingTheme(name=name, is_enabled=True, sort_order=top + i, is_builtin=False)
+            db.add(row)
+            db.flush()
+        themes[name] = row.id
+    have = set(db.scalars(select(TypingText.content_hash)))
+    added = 0
+    for it in items:
+        h = text_hash(it["content"])
+        if h in have:
+            continue
+        db.add(TypingText(
+            mode="chinese", difficulty=it["difficulty"], content=it["content"], content_hash=h,
+            source="内置", is_active=True, theme_id=themes[it["theme"]],
+            title=it["title"][:64], author=it["author"][:128], origin=it["origin"][:512],
+        ))
+        have.add(h)
+        added += 1
+    db.add(AppMeta(key=_ARTICLES_KEY, value=str(added)))
+    db.flush()
+    return added
+
+
+def han_count(content: str) -> int:
+    """篇目字数：只数汉字，不算标点（和分档口径一致）。"""
+    return len(re.findall(r"[\u3400-\u9fff\U00020000-\U0002ffff]", content))
+
+
+def list_articles(db: Session) -> list:
+    """学生端选文章用：启用的主题里、启用的中文篇目，不带正文（正文开练时由服务端发）。"""
+    rows = db.execute(
+        select(TypingText.id, TypingText.title, TypingText.author, TypingText.difficulty,
+               TypingText.content, TypingTheme.name, TypingTheme.sort_order)
+        .join(TypingTheme, TypingTheme.id == TypingText.theme_id)
+        .where(TypingText.mode == "chinese", TypingText.is_active.is_(True), TypingText.title != "",
+               TypingTheme.is_enabled.is_(True))
+        .order_by(TypingTheme.sort_order, TypingTheme.id, TypingText.id)
+    ).all()
+    return [
+        {"id": r.id, "title": r.title, "author": r.author, "difficulty": r.difficulty,
+         "chars": han_count(r.content), "theme": r.name}
+        for r in rows
+    ]
+
+
+def get_article(db: Session, article_id: int):
+    """点名练的那一篇；停用了、主题停用了的返回 None。"""
+    row = db.get(TypingText, article_id)
+    if row is None or not row.is_active or not row.title or row.mode != "chinese":
+        return None
+    theme = db.get(TypingTheme, row.theme_id) if row.theme_id else None
+    if theme is not None and not theme.is_enabled:
+        return None
+    return row

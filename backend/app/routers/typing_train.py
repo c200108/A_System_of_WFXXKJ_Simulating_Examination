@@ -55,6 +55,8 @@ from ..services.typing_texts import (
     build_passage,
     default_theme_id,
     ensure_default_theme,
+    get_article,
+    list_articles,
     parse_txt,
     text_hash,
 )
@@ -246,6 +248,14 @@ def get_passage(
     return {"text": text}
 
 
+@router.get("/articles", summary="中文打字可点名练的篇目（公开，不带正文）")
+def articles(db: Session = Depends(get_db)):
+    """古诗词、古文启蒙、中小学课文、美文词句……启用的主题下启用的篇目（2.38.0）。
+    只给标题、作者、难度、字数，正文开练时由 /sessions 发 —— 和随机文本一样，原文不提前给。"""
+    _enabled()
+    return list_articles(db)
+
+
 @router.get("/roster-classes", response_model=list[str], summary="名单里的班级，供免登录页下拉（公开）")
 def roster_classes(db: Session = Depends(get_db)):
     """免登录打字页的班级下拉：只有班级名，不带任何学生信息。"""
@@ -412,6 +422,13 @@ def start_session(
     _enabled()
     if body.module not in MODULES:
         raise HTTPException(status_code=400, detail=f"模块只能是 {'/'.join(MODULES)}")
+    art = None
+    if body.article_id and body.module == "中文":
+        # 点名练某一篇（2.38.0）：难度以这一篇为准
+        art = get_article(db, body.article_id)
+        if art is None:
+            raise HTTPException(status_code=404, detail="这篇文章老师已经停用了，换一篇或选「随机」")
+        body.difficulty = art.difficulty
     if body.module != "键盘" and body.difficulty not in site.typing.difficulties:
         raise HTTPException(status_code=400, detail=f"难度只能是 {'/'.join(site.typing.difficulties)}")
     if body.time_limit and body.time_limit not in site.typing.time_limits:
@@ -445,7 +462,7 @@ def start_session(
         n = site.typing.passage_per_minute
         throttle.check(db, "passage", who, n, 60, f"换文本太频繁了，同一台电脑每分钟最多换 {n} 次")
         mode = "chinese" if body.module == "中文" else "english"
-        text = build_passage(db, mode, body.difficulty)
+        text = art.content if art is not None else build_passage(db, mode, body.difficulty)
         if not text:
             raise HTTPException(
                 status_code=404,
@@ -459,6 +476,7 @@ def start_session(
         id=secrets.token_urlsafe(32), student_id=me.id if me else None,
         student_name=name[:64], student_class=cls[:64], module=body.module,
         difficulty=body.difficulty, target=text, time_limit=body.time_limit,
+        article=art.title if art is not None else "",
         created_at=now, started_at=now, progress="", checks=json.dumps([[0.0, 0]]),
     )
     db.add(s)
@@ -468,7 +486,8 @@ def start_session(
     db.commit()
     return TypingSessionOut(session_id=s.id, text=text, time_limit=s.time_limit,
                             sync_interval_sec=SYNC_INTERVAL, units=units,
-                            lesson=body.difficulty if body.module == "键盘" else "")
+                            lesson=body.difficulty if body.module == "键盘" else "",
+                            difficulty=body.difficulty, article=s.article)
 
 
 @router.get("/keyboard-lessons", summary="打字入门有哪几课（公开）")
@@ -603,6 +622,7 @@ def submit_record(
         student_class=s.student_class.strip()[:64],
         module=s.module,
         difficulty=s.difficulty,
+        article=s.article or "",
         speed=speed,
         accuracy=accuracy,
         duration=secs,
@@ -941,14 +961,14 @@ def export_xlsx(
     wb = Workbook()
     ws = wb.active
     ws.title = "打字成绩"
-    ws.append(["姓名", "班级", "模块", "难度", "速度(字/分)", "正确率%", "用时(秒)", "敲字数", "星级", "时间"])
+    ws.append(["姓名", "班级", "模块", "难度", "篇目", "速度(字/分)", "正确率%", "用时(秒)", "敲字数", "星级", "时间"])
     for r in rows:
         ws.append([
-            r.student_name, r.student_class, r.module, r.difficulty,
+            r.student_name, r.student_class, r.module, r.difficulty, r.article or "",
             r.speed or "", r.accuracy, r.duration, r.typed_chars, r.stars,
             r.created_at.strftime("%Y-%m-%d %H:%M:%S") if r.created_at else "",
         ])
-    for col, w in zip("ABCDEFGHIJ", [12, 14, 8, 8, 12, 9, 10, 9, 7, 20]):
+    for col, w in zip("ABCDEFGHIJK", [12, 14, 8, 8, 18, 12, 9, 10, 9, 7, 20]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "A2"
 

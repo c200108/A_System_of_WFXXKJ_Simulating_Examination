@@ -767,6 +767,7 @@ class TypingSessionIn(BaseModel):
     student_name: str = Field(default="", max_length=64)
     student_class: str = Field(default="", max_length=64)
     lesson: str = Field(default="", max_length=16)  # 打字入门（键盘模块）练哪一课，见 services/keyboard_lessons.py
+    article_id: int = Field(default=0, ge=0)        # 中文打字点名练的篇目（2.38.0）；0 = 随机拼段
 
 
 class TypingSessionOut(BaseModel):
@@ -777,6 +778,8 @@ class TypingSessionOut(BaseModel):
     # 打字入门（2.25.3）：[{text: 显示的字, keys: 要按的键}]，拼音短句那课 text 是汉字、keys 是拼音
     units: list[dict] = []
     lesson: str = ""
+    difficulty: str = ""   # 实际难度：点名练篇目时以那一篇为准
+    article: str = ""      # 篇目标题，随机拼段为空
 
 
 class TypingProgressIn(BaseModel):
@@ -833,6 +836,7 @@ class TypingRecordOut(ORMModel):
     duration: int
     typed_chars: int
     stars: int
+    article: str = ""
     created_at: datetime | None = None
 
 
@@ -897,6 +901,9 @@ class TypingTextOut(ORMModel):
     source: str
     is_active: bool
     theme_id: int | None = None
+    title: str = ""
+    author: str = ""
+    origin: str = ""
     created_at: datetime | None = None
 
 

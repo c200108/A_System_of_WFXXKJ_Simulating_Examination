@@ -19,6 +19,7 @@ import KeyboardTutor from '../components/KeyboardTutor.vue'
 // 界面（2.30.0）：展示组件 + 主题，换主题只动 typingThemes/，这页的逻辑不用改
 import TqHeader from '../components/typing/TqHeader.vue'
 import TqSeg from '../components/typing/TqSeg.vue'
+import TqArticle from '../components/typing/TqArticle.vue'
 import TqStats from '../components/typing/TqStats.vue'
 import TqKeyboard from '../components/typing/TqKeyboard.vue'
 import TqPinyinHint from '../components/typing/TqPinyinHint.vue'
@@ -32,6 +33,9 @@ import { createTypingFx } from '../typingFx'
 const LS_KEY = 'typingStudent'
 
 const conf = ref(null)
+// 中文打字点名练的篇目（2.38.0）：null = 随机文本
+const article = ref(null)
+const targetArticle = ref('') // 眼下这段原文是哪一篇（开练时服务端回的）
 const mode = ref('keyboard') // keyboard | english | chinese | free
 const me = reactive({ student_name: '', student_class: '', difficulty: '简单', limit: 3 })
 // 性别不用学生自己填：点「开始」对名单时，服务端顺带回名单里登记的性别（男 / 女 / 空），
@@ -269,12 +273,14 @@ async function startInner() {
       module,
       difficulty: me.difficulty,
       time_limit: me.limit,
+      article_id: mode.value === 'chinese' && article.value ? article.value.id : 0,
       lesson: lesson.value,
       student_name: me.student_name.trim(),
       student_class: me.student_class.trim()
     })
     if (mode.value !== 'keyboard') target.value = res.text
     else tutor.value?.load(res.units, res.text)
+    targetArticle.value = mode.value === 'chinese' && res.article ? `《${res.article}》${article.value && article.value.title === res.article ? '　' + article.value.author : ''}` : ''
   } catch {
     // 换文本太勤被挡（每分钟最多三次）、名单对不上之类：拦截器已经弹了原因，上一次的成绩卡片留着
     return
@@ -643,6 +649,14 @@ onUnmounted(() => {
           音效
         </button>
       </div>
+      <!-- 中文打字：选文章（2.38.0），单独一行放在设置条下、开始按钮上方 -->
+      <TqArticle
+        v-if="mode === 'chinese'"
+        v-model="article"
+        v-model:difficulty="me.difficulty"
+        :difficulties="conf?.difficulties || []"
+        :disabled="running"
+      />
       <p v-if="isFree" class="tq-note">
         自由打字<b>不限时、不计分、也不会提交成绩</b>，随便敲，敲到的键会在下面的键盘上亮起来。
       </p>
@@ -695,8 +709,12 @@ onUnmounted(() => {
 
         <!-- 文本打字 -->
         <template v-else>
-          <div v-if="!target" class="tq-placeholder">点上方「开始」加载练习文本</div>
+          <div v-if="!target" class="tq-placeholder">
+            <template v-if="mode === 'chinese' && article">已选《{{ article.title }}》，点上方「开始」开始练</template>
+            <template v-else>点上方「开始」加载练习文本</template>
+          </div>
           <template v-else>
+            <p v-if="mode === 'chinese' && targetArticle" class="tq-art-cap">{{ targetArticle }}</p>
             <div ref="displayRef" class="tq-display">
               <span v-for="(c, i) in chars" :key="i" class="c" :class="c.cls">{{ c.ch }}</span>
             </div>

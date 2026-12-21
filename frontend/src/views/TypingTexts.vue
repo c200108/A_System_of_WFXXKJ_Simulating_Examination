@@ -337,7 +337,9 @@ async function doImport(opt) {
         <el-table-column label="主题" width="120" show-overflow-tooltip>
           <template #default="{ row }">{{ themeName(row.theme_id) }}</template>
         </el-table-column>
-        <el-table-column prop="content" label="内容" min-width="320" show-overflow-tooltip />
+        <el-table-column label="内容" min-width="320" show-overflow-tooltip>
+          <template #default="{ row }"><b v-if="row.title" class="art-title">《{{ row.title }}》<small>{{ row.author }}</small></b>{{ row.content }}</template>
+        </el-table-column>
         <el-table-column label="字数" width="70" align="right">
           <template #default="{ row }">{{ row.content.length }}</template>
         </el-table-column>
@@ -380,6 +382,8 @@ async function doImport(opt) {
     <el-alert type="info" :closable="false" class="hint">
       学生每次练习先在<b>启用的主题</b>里随机挑一个，再从这个主题对应难度里<b>随机抽几段拼成长文</b>，
       不会把不同主题拼在一起。每个启用的主题每档建议至少 8 段，段数越多重复感越低。
+      带<b>《标题》</b>的是整篇文章（古诗词、古文启蒙、中小学课文、美文词句）：学生在中文打字页「选文章」点名练，不参与随机拼段；
+      停用某篇或整个主题，学生就选不到。
     </el-alert>
 
     <div class="summary">
@@ -465,7 +469,9 @@ async function doImport(opt) {
       <el-table-column label="主题" width="110" show-overflow-tooltip>
         <template #default="{ row }">{{ themeName(row.theme_id) }}</template>
       </el-table-column>
-      <el-table-column prop="content" label="内容" min-width="380" show-overflow-tooltip />
+      <el-table-column label="内容" min-width="380" show-overflow-tooltip>
+          <template #default="{ row }"><b v-if="row.title" class="art-title">《{{ row.title }}》<small>{{ row.author }}</small></b>{{ row.content }}</template>
+        </el-table-column>
       <el-table-column label="字数" width="70">
         <template #default="{ row }">{{ row.content.length }}</template>
       </el-table-column>
@@ -741,4 +747,7 @@ async function doImport(opt) {
   color: var(--el-text-color-secondary);
   margin-top: 6px;
 }
+/* 篇目（2.38.0）：整篇文章，学生可在中文打字页点名练 */
+.art-title { margin-right: 6px; }
+.art-title small { font-weight: 400; color: var(--el-text-color-secondary); margin-left: 4px; }
 </style>

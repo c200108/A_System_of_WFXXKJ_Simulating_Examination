@@ -26,6 +26,7 @@ def start(client, body: dict, headers: dict | None = None):
         "student_name": body.get("student_name", ""),
         "student_class": body.get("student_class", ""),
         "lesson": body.get("lesson", ""),
+        "article_id": body.get("article_id", 0),
     })
 
 

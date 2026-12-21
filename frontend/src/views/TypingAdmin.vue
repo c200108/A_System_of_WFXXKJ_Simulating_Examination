@@ -262,6 +262,7 @@ const when = t => String(t || '').replace('T', ' ').slice(0, 16)
           <template #default="{ row }">{{ row.module }}打字</template>
         </el-table-column>
         <el-table-column prop="difficulty" label="难度" min-width="70" />
+        <el-table-column prop="article" label="篇目" min-width="110" show-overflow-tooltip />
         <el-table-column prop="speed" label="速度" min-width="100" sortable="custom">
           <template #default="{ row }">
             <template v-if="row.module === '键盘'">—</template>
@@ -400,6 +401,7 @@ const when = t => String(t || '').replace('T', ' ').slice(0, 16)
       <el-table-column prop="student_class" label="班级" min-width="110" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="module" label="模块" width="70" />
       <el-table-column prop="difficulty" label="难度" width="70" />
+        <el-table-column prop="article" label="篇目" width="110" show-overflow-tooltip />
       <el-table-column prop="speed" label="速度" width="84" sortable="custom">
         <template #default="{ row }">{{ row.module === '键盘' ? '—' : row.speed }}</template>
       </el-table-column>
