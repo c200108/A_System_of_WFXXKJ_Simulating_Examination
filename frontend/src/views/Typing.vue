@@ -291,6 +291,7 @@ async function startInner() {
     await nextTick()
     guard.attach(inputRef.value)
     inputRef.value?.focus()
+    inputInView()
   }
 
   result.value = null
@@ -522,6 +523,7 @@ watch(typed, (v, old) => {
     fx.hit(v[i] === target.value[i])
   }
   nextTick(() => {
+    inputInView()
     const box = displayRef.value
     const cur = box?.querySelector('.cur')
     if (!box || !cur) return
@@ -529,6 +531,16 @@ watch(typed, (v, old) => {
     if (y > box.scrollTop + box.clientHeight - 50 || y < box.scrollTop) box.scrollTop = y - 40
   })
 })
+// 输入框整个露在窗口里（2.39.2）：开了键盘提示页面变长，输入框下沿常在窗口外，
+// 浏览器为了让光标看得见，每打一行就把整页往下推一点，最后滚到底。开练和每次输入时先把输入框完整露出来，
+// 已经完整可见就什么都不做
+function inputInView() {
+  const ta = inputRef.value?.textarea || inputRef.value?.$el
+  if (!ta || !ta.getBoundingClientRect) return
+  const r = ta.getBoundingClientRect()
+  if (r.top >= 0 && r.bottom + 8 <= window.innerHeight) return
+  ta.scrollIntoView({ block: 'nearest' })
+}
 // 成绩出来：两星以上撒彩带（经典主题不撒）
 const resultRef = ref(null)
 watch(result, r => {
