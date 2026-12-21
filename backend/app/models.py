@@ -1063,3 +1063,32 @@ class ChatEvent(Base):
     type: Mapped[str] = mapped_column(String(16))
     payload: Mapped[str] = mapped_column(LONG_TEXT, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now(), index=True)
+
+
+# ================================================================ 工作台「机房使用表」（2.37.5）
+class LabSchedule(Base):
+    """老师自己建的机房使用表：一张表 = 一间机房（或一种安排）一周周一至周五的课表。
+
+    rows 是 JSON 列表，一行一节课：[{"name": "第1节", "time": "08:00-08:45", "cells": [周一, …, 周五]}]。
+    格子跟着行走，插入、删除、调整节次时不会错位。
+
+    share：''（只有自己）/ view（其他老师能看）/ edit（其他老师也能改格子和节次）。
+    改名、改共享方式、删除只有建表的人和管理员。
+    """
+
+    __tablename__ = "lab_schedules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    rows: Mapped[str] = mapped_column(LONG_TEXT, default="[]")
+    share: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    updated_by_name: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=now_local, server_default=func.now(), onupdate=now_local
+    )

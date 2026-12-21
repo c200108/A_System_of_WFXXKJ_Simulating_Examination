@@ -167,6 +167,12 @@ export const api = {
   v2TypingCompare: () => http.get('/v2/typing-compare'),
   v2StudentStats: () => http.get('/v2/student-stats'),
   myLogins: () => http.get('/auth/me/logins'),
+  // ---- 工作台「机房使用表」（2.37.5，routers/lab_schedules.py）
+  labSchedules: () => http.get('/lab-schedules'),
+  labScheduleCreate: body => http.post('/lab-schedules', body),
+  labScheduleUpdate: (id, body) => http.put(`/lab-schedules/${id}`, body),
+  labScheduleCell: (id, body) => http.put(`/lab-schedules/${id}/cell`, body),
+  labScheduleDelete: id => http.delete(`/lab-schedules/${id}`),
   // ---- 系统管理员：数据备份、一键更新（routers/system.py）
   systemStatus: () => http.get('/system/status'),
   systemJob: id => http.get(`/system/jobs/${id}`, { silent: true, timeout: 10000 }),

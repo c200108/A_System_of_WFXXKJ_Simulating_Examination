@@ -1,12 +1,13 @@
 <script setup>
 /**
- * 工作台（2.35.0，v2 新增）：问候语、四个指标、最近考试、待办、近 7 天交卷。
+ * 工作台（2.35.0，v2 新增）：问候语、四个指标、机房使用表（2.37.5）、最近考试、待办、近 7 天交卷。
  * 数据全部来自 /api/v2/dashboard，只读汇总，口径和考试、学生页一致。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { currentUser } from '../auth'
+import LabSchedules from '../components/LabSchedules.vue'
 import V2Act from '../v2/V2Act.vue'
 import V2Icon from '../v2/V2Icon.vue'
 import V2Kpi from '../v2/V2Kpi.vue'
@@ -104,6 +105,8 @@ function go(link) {
         <V2Kpi label="本周平均得分率" :value="d.week_rate ?? '—'" :unit="d.week_rate === null ? '' : '%'" :sub="rateSub" :tone="rateTone" />
         <V2Kpi label="题库题目" :value="d.questions" unit="道" :sub="`本周新增 ${d.questions_week} 道`" />
       </div>
+
+      <LabSchedules />
 
       <div class="v2-card">
         <div class="v2-card-h">

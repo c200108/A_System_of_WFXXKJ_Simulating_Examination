@@ -28,7 +28,8 @@ async function submit() {
     localStorage.setItem('token', res.access_token)
     setUser(res.user) // 同时写 localStorage 和响应式状态，顶栏立刻就能显示
     ElMessage.success(`欢迎回来，${res.user.name || res.user.username}`)
-    router.push('/js/paper')
+    // 进 /js：v2 落在首页工作台，经典版落在组卷（见 router.js）
+    router.push('/js')
   } finally {
     loading.value = false
   }
