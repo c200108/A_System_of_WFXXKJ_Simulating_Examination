@@ -91,3 +91,24 @@ def test_account_merges_old_unlinked_records(client, auth):
 def test_keyboard_has_no_rank(client):
     r = _submit(client, module="键盘", typed_chars=60, correct_chars=54).json()
     assert r["rank"] is None and r["rank_total"] is None
+
+
+def test_history_is_mine_same_board_in_order(client, auth):
+    """成绩卡右边的历次速度折线（2.37.4）：只取本人、同模块同难度，按时间先后，含这次。"""
+    for s in (40, 55):
+        _go(client, "历甲", s)
+    _go(client, "历乙", 99)                                  # 别人的不算
+    _go(client, "历甲", 77, cls="七(9)班")                    # 同名不同班不算
+    _go(client, "历甲", 88, module="英文", difficulty="中等")  # 别的榜不算
+    r = _go(client, "历甲", 62)
+    assert [h["speed"] for h in r["history"]] == [40, 55, 62]
+    assert all(len(h["at"]) == 16 for h in r["history"])     # 2026-12-15T14:26
+
+
+def test_history_merges_account_and_old_unlinked(client, auth):
+    me = _student(client, auth, "26091102", "历丙")
+    _go(client, "历丙", 90, cls="八年级2班")
+    res = legacy_submit(client, {
+        "student_name": "x", "student_class": "x", "module": "英文", "difficulty": "简单",
+        "typed_chars": 50, "correct_chars": 50, "duration": 60}, headers=me)
+    assert [h["speed"] for h in res.json()["history"]] == [90, 50]

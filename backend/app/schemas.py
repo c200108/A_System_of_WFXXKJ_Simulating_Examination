@@ -818,6 +818,8 @@ class TypingResultOut(BaseModel):
     counted: bool = True
     note: str = ""
     practice: bool = False   # 2.25.4：打字入门的练习结果，不交给老师
+    # 2.37.4：本人同模块同难度最近 30 次成绩 [{at: 交卷时间, speed}]，按时间先后，含这次
+    history: list[dict] = []
 
 
 class TypingRecordOut(ORMModel):

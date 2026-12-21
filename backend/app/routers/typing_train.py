@@ -616,8 +616,31 @@ def submit_record(
     return TypingResultOut(
         module=s.module, speed=speed, accuracy=accuracy,
         duration=secs, stars=stars, difficulty=s.difficulty,
+        history=my_history(db, rec),
         **school_rank(db, rec),
     )
+
+
+HISTORY_MAX = 30
+
+
+def my_history(db: Session, rec: TypingRecord) -> list[dict]:
+    """这个学生「同模块 + 同难度」最近 HISTORY_MAX 次成绩（含这次），按时间先后，给成绩卡画历次速度折线（2.37.4）。
+
+    认人和 school_rank 一样：挂了账号的按账号，再并上同班级姓名没挂账号的老记录；没挂账号的按班级 + 姓名。
+    """
+    same_cn = (TypingRecord.student_class == rec.student_class) & (TypingRecord.student_name == rec.student_name)
+    if rec.student_id is not None:
+        who = (TypingRecord.student_id == rec.student_id) | (TypingRecord.student_id.is_(None) & same_cn)
+    else:
+        who = same_cn
+    rows = db.execute(
+        select(TypingRecord.created_at, TypingRecord.speed)
+        .where(TypingRecord.module == rec.module, TypingRecord.difficulty == rec.difficulty, who)
+        .order_by(TypingRecord.created_at.desc(), TypingRecord.id.desc())
+        .limit(HISTORY_MAX)
+    ).all()
+    return [{"at": at.isoformat(timespec="minutes"), "speed": sp} for at, sp in reversed(rows)]
 
 
 def school_rank(db: Session, rec: TypingRecord) -> dict:

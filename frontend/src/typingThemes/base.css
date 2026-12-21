@@ -182,6 +182,13 @@
 .tq-rank-note .muted { color: var(--tq-muted); font-size: 12px; }
 /* 速度曲线：svg 拉伸画线（线宽不跟着拉），坐标、最高点的字用 HTML 盖在上面 */
 .tq-chart { margin-top: 12px; padding: 10px 12px 6px; }
+/* 2.37.4：本次速度曲线和历次成绩并排（左宽右窄），窄屏上下排；不用 gap，老浏览器（Chrome 69）也认 */
+.tq-charts { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -6px; }
+.tq-charts > .tq-chart { flex: 1 1 100%; min-width: 0; margin-left: 6px; margin-right: 6px; }
+.tq-charts.two > .tq-chart { flex: 3 1 300px; }
+.tq-charts.two > .tq-hist { flex: 2 1 240px; }
+.tq-hist-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--tq-chart-bg, var(--tq-panel)); border: 1.5px solid var(--tq-acc); box-sizing: border-box; }
+.tq-chart-x span.a1 { -webkit-transform: translateX(-50%); transform: translateX(-50%); }
 .tq-chart-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: var(--tq-muted); margin-bottom: 8px; }
 .tq-chart-head > span + span { margin-left: 10px; }
 .tq-chart-head small { font-weight: 400; }
