@@ -273,14 +273,14 @@ async function startInner() {
       module,
       difficulty: me.difficulty,
       time_limit: me.limit,
-      article_id: mode.value === 'chinese' && article.value ? article.value.id : 0,
+      article_id: (mode.value === 'chinese' || mode.value === 'english') && article.value ? article.value.id : 0,
       lesson: lesson.value,
       student_name: me.student_name.trim(),
       student_class: me.student_class.trim()
     })
     if (mode.value !== 'keyboard') target.value = res.text
     else tutor.value?.load(res.units, res.text)
-    targetArticle.value = mode.value === 'chinese' && res.article ? `《${res.article}》${article.value && article.value.title === res.article ? '　' + article.value.author : ''}` : ''
+    targetArticle.value = mode.value !== 'keyboard' && res.article ? `《${res.article}》${article.value && article.value.title === res.article ? '　' + article.value.author : ''}` : ''
   } catch {
     // 换文本太勤被挡（每分钟最多三次）、名单对不上之类：拦截器已经弹了原因，上一次的成绩卡片留着
     return
@@ -397,6 +397,7 @@ watch(
 
 function switchMode(m) {
   if (running.value) return ElMessage.warning('练习进行中，先完成或等计时结束')
+  if (m !== mode.value) article.value = null   // 中英文篇目各是各的，换语种回到随机
   mode.value = m
   result.value = null
   if (m === 'free') nextTick(() => freeRef.value?.focus())
@@ -649,9 +650,11 @@ onUnmounted(() => {
           音效
         </button>
       </div>
-      <!-- 中文打字：选文章（2.38.0），单独一行放在设置条下、开始按钮上方 -->
+      <!-- 选文章（中文 2.38.0，英文 2.39.0），单独一行放在设置条下、开始按钮上方；换语种重新拉篇目 -->
       <TqArticle
-        v-if="mode === 'chinese'"
+        v-if="mode === 'chinese' || mode === 'english'"
+        :key="mode"
+        :mode="mode"
         v-model="article"
         v-model:difficulty="me.difficulty"
         :difficulties="conf?.difficulties || []"
@@ -710,11 +713,11 @@ onUnmounted(() => {
         <!-- 文本打字 -->
         <template v-else>
           <div v-if="!target" class="tq-placeholder">
-            <template v-if="mode === 'chinese' && article">已选《{{ article.title }}》，点上方「开始」开始练</template>
+            <template v-if="(mode === 'chinese' || mode === 'english') && article">已选《{{ article.title }}》，点上方「开始」开始练</template>
             <template v-else>点上方「开始」加载练习文本</template>
           </div>
           <template v-else>
-            <p v-if="mode === 'chinese' && targetArticle" class="tq-art-cap">{{ targetArticle }}</p>
+            <p v-if="(mode === 'chinese' || mode === 'english') && targetArticle" class="tq-art-cap">{{ targetArticle }}</p>
             <div ref="displayRef" class="tq-display">
               <span v-for="(c, i) in chars" :key="i" class="c" :class="c.cls">{{ c.ch }}</span>
             </div>

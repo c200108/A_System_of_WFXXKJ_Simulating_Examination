@@ -248,12 +248,15 @@ def get_passage(
     return {"text": text}
 
 
-@router.get("/articles", summary="中文打字可点名练的篇目（公开，不带正文）")
-def articles(db: Session = Depends(get_db)):
-    """古诗词、古文启蒙、中小学课文、美文词句……启用的主题下启用的篇目（2.38.0）。
-    只给标题、作者、难度、字数，正文开练时由 /sessions 发 —— 和随机文本一样，原文不提前给。"""
+@router.get("/articles", summary="打字可点名练的篇目（公开，不带正文）")
+def articles(mode: str = "chinese", db: Session = Depends(get_db)):
+    """中文：古诗词、古文启蒙、中小学课文、美文词句（2.38.0）；mode=english：诗歌、寓言故事、经典名篇、名言美句（2.39.0）。
+    启用的主题下启用的篇目，只给标题、作者、难度、篇幅（中文字数 / 英文词数），
+    正文开练时由 /sessions 发 —— 和随机文本一样，原文不提前给。"""
     _enabled()
-    return list_articles(db)
+    if mode not in ("chinese", "english"):
+        raise HTTPException(status_code=400, detail="mode 只能是 chinese 或 english")
+    return list_articles(db, mode)
 
 
 @router.get("/roster-classes", response_model=list[str], summary="名单里的班级，供免登录页下拉（公开）")
@@ -423,9 +426,9 @@ def start_session(
     if body.module not in MODULES:
         raise HTTPException(status_code=400, detail=f"模块只能是 {'/'.join(MODULES)}")
     art = None
-    if body.article_id and body.module == "中文":
-        # 点名练某一篇（2.38.0）：难度以这一篇为准
-        art = get_article(db, body.article_id)
+    if body.article_id and body.module in ("中文", "英文"):
+        # 点名练某一篇（中文 2.38.0，英文 2.39.0）：难度以这一篇为准
+        art = get_article(db, body.article_id, "chinese" if body.module == "中文" else "english")
         if art is None:
             raise HTTPException(status_code=404, detail="这篇文章老师已经停用了，换一篇或选「随机」")
         body.difficulty = art.difficulty

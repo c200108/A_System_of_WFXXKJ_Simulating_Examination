@@ -382,7 +382,8 @@ async function doImport(opt) {
     <el-alert type="info" :closable="false" class="hint">
       学生每次练习先在<b>启用的主题</b>里随机挑一个，再从这个主题对应难度里<b>随机抽几段拼成长文</b>，
       不会把不同主题拼在一起。每个启用的主题每档建议至少 8 段，段数越多重复感越低。
-      带<b>《标题》</b>的是整篇文章（古诗词、古文启蒙、中小学课文、美文词句）：学生在中文打字页「选文章」点名练，不参与随机拼段；
+      带<b>《标题》</b>的是整篇文章（中文：古诗词、古文启蒙、中小学课文、美文词句；英文：诗歌、寓言故事、经典名篇、名言美句）：
+      学生在中文、英文打字页「选文章」点名练，不参与随机拼段；
       停用某篇或整个主题，学生就选不到。
     </el-alert>
 
@@ -747,7 +748,7 @@ async function doImport(opt) {
   color: var(--el-text-color-secondary);
   margin-top: 6px;
 }
-/* 篇目（2.38.0）：整篇文章，学生可在中文打字页点名练 */
+/* 篇目（中文 2.38.0、英文 2.39.0）：整篇文章，学生可在打字页点名练 */
 .art-title { margin-right: 6px; }
 .art-title small { font-weight: 400; color: var(--el-text-color-secondary); margin-left: 4px; }
 </style>

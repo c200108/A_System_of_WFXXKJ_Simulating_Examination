@@ -200,23 +200,26 @@ def build_passage(db: Session, mode: str, difficulty: str, rng=None) -> str:
     return sep.join(pool[:count]).rstrip()
 
 
-# ---------------- 篇目（2.38.0） ----------------
-# 古诗词、古文启蒙、中小学课文、美文词句四个主题下的整篇文章：学生在中文打字页点名练某一篇。
-# 底本见 typing_articles.json 的 origin（古诗文用统编教材通行本，与维基文库逐字比对过）。
+# ---------------- 篇目（2.38.0；英文 2.39.0） ----------------
+# 中文：古诗词、古文启蒙、中小学课文、美文词句；英文：诗歌、寓言故事、经典名篇、名言美句。
+# 学生在打字页点名练某一篇。底本见 json 里的 origin：
+# 古诗文用统编教材通行本，与维基文库逐字比对过；英文全是公有领域原文（古登堡 / 维基文库，第二来源比对过）。
 ARTICLES_FILE = Path(__file__).with_name("typing_articles.json")
+ARTICLES_EN_FILE = Path(__file__).with_name("typing_articles_en.json")
 ARTICLE_THEMES = ("古诗词", "古文启蒙", "中小学课文", "美文词句")
+ARTICLE_THEMES_EN = ("诗歌 Poems", "寓言故事 Fables & Stories", "经典名篇 Classic Prose & Speeches",
+                     "名言美句 Quotes & Proverbs")
 _ARTICLES_KEY = "typing_articles_v1"
+_ARTICLES_EN_KEY = "typing_articles_en_v1"
 
 
-def seed_articles(db: Session) -> int:
-    """篇目导入一次（AppMeta 记着做过了）：老师后来删掉或改掉的不会被启动流程再加回来。
-    同样内容已经在库里的（按 content_hash）不重复插入。返回新增几篇。调用方负责 commit。"""
-    if db.get(AppMeta, _ARTICLES_KEY) is not None:
+def _seed_articles(db: Session, key: str, path: Path, theme_names: tuple, mode: str) -> int:
+    if db.get(AppMeta, key) is not None:
         return 0
-    items = json.loads(ARTICLES_FILE.read_text(encoding="utf-8"))
+    items = json.loads(path.read_text(encoding="utf-8"))
     themes = {}
     top = db.scalar(select(TypingTheme.sort_order).order_by(TypingTheme.sort_order.desc()).limit(1)) or 0
-    for i, name in enumerate(ARTICLE_THEMES, 1):
+    for i, name in enumerate(theme_names, 1):
         row = db.scalar(select(TypingTheme).where(TypingTheme.name == name))
         if row is None:
             row = TypingTheme(name=name, is_enabled=True, sort_order=top + i, is_builtin=False)
@@ -230,14 +233,52 @@ def seed_articles(db: Session) -> int:
         if h in have:
             continue
         db.add(TypingText(
-            mode="chinese", difficulty=it["difficulty"], content=it["content"], content_hash=h,
+            mode=mode, difficulty=it["difficulty"], content=it["content"], content_hash=h,
             source="内置", is_active=True, theme_id=themes[it["theme"]],
             title=it["title"][:64], author=it["author"][:128], origin=it["origin"][:512],
         ))
         have.add(h)
         added += 1
-    db.add(AppMeta(key=_ARTICLES_KEY, value=str(added)))
+    db.add(AppMeta(key=key, value=str(added)))
     db.flush()
+    return added
+
+
+# 已入库篇目的订正（2.39.0 起）：(AppMeta 键, 标题, 旧正文的 content_hash)。新正文取 json 里同名那篇。
+# 只改正文还等于旧版的那一行 —— 老师改过、删掉的不动。
+_ARTICLE_FIXES = (
+    # 《落花生》结构助词「底」按今天用字改为「的」（「埋在地底」不改）
+    ("typing_article_fix_luohuasheng", "落花生",
+     "8fcdc9448cdd3ef1e502aca08e305044d8c5d670aa4250a8ddbf70b359c5cd0d"),
+)
+
+
+def _fix_articles(db: Session) -> int:
+    items = None
+    fixed = 0
+    for key, title, old_hash in _ARTICLE_FIXES:
+        if db.get(AppMeta, key) is not None:
+            continue
+        if items is None:
+            items = {it["title"]: it for it in json.loads(ARTICLES_FILE.read_text(encoding="utf-8"))}
+        it = items[title]
+        row = db.scalar(select(TypingText).where(TypingText.title == title, TypingText.content_hash == old_hash))
+        new_hash = text_hash(it["content"])
+        if row is not None and db.scalar(select(TypingText.id).where(TypingText.content_hash == new_hash)) is None:
+            row.content, row.content_hash, row.origin = it["content"], new_hash, it["origin"][:512]
+            fixed += 1
+        db.add(AppMeta(key=key, value="1" if row is not None else "0"))
+    db.flush()
+    return fixed
+
+
+def seed_articles(db: Session) -> int:
+    """篇目导入一次（AppMeta 记着做过了，中英文各记各的）：老师后来删掉或改掉的不会被启动流程再加回来。
+    同样内容已经在库里的（按 content_hash）不重复插入。返回新增几篇。调用方负责 commit。
+    已入库的篇目有订正的（_ARTICLE_FIXES），正文没被老师改过就换成订正后的。"""
+    added = (_seed_articles(db, _ARTICLES_KEY, ARTICLES_FILE, ARTICLE_THEMES, "chinese")
+             + _seed_articles(db, _ARTICLES_EN_KEY, ARTICLES_EN_FILE, ARTICLE_THEMES_EN, "english"))
+    _fix_articles(db)
     return added
 
 
@@ -246,27 +287,34 @@ def han_count(content: str) -> int:
     return len(re.findall(r"[\u3400-\u9fff\U00020000-\U0002ffff]", content))
 
 
-def list_articles(db: Session) -> list:
-    """学生端选文章用：启用的主题里、启用的中文篇目，不带正文（正文开练时由服务端发）。"""
+def word_count(content: str) -> int:
+    """英文篇目词数：按空白分开、含字母或数字的才算一个词（和分档口径一致）。"""
+    return sum(1 for w in content.split() if re.search(r"[A-Za-z0-9]", w))
+
+
+def list_articles(db: Session, mode: str = "chinese") -> list:
+    """学生端选文章用：启用的主题里、启用的篇目，不带正文（正文开练时由服务端发）。
+    chars 是篇幅：中文数汉字，英文数词。"""
     rows = db.execute(
         select(TypingText.id, TypingText.title, TypingText.author, TypingText.difficulty,
                TypingText.content, TypingTheme.name, TypingTheme.sort_order)
         .join(TypingTheme, TypingTheme.id == TypingText.theme_id)
-        .where(TypingText.mode == "chinese", TypingText.is_active.is_(True), TypingText.title != "",
+        .where(TypingText.mode == mode, TypingText.is_active.is_(True), TypingText.title != "",
                TypingTheme.is_enabled.is_(True))
         .order_by(TypingTheme.sort_order, TypingTheme.id, TypingText.id)
     ).all()
+    size = word_count if mode == "english" else han_count
     return [
         {"id": r.id, "title": r.title, "author": r.author, "difficulty": r.difficulty,
-         "chars": han_count(r.content), "theme": r.name}
+         "chars": size(r.content), "theme": r.name}
         for r in rows
     ]
 
 
-def get_article(db: Session, article_id: int):
-    """点名练的那一篇；停用了、主题停用了的返回 None。"""
+def get_article(db: Session, article_id: int, mode: str = "chinese"):
+    """点名练的那一篇；停用了、主题停用了、和这次练的语种对不上的返回 None。"""
     row = db.get(TypingText, article_id)
-    if row is None or not row.is_active or not row.title or row.mode != "chinese":
+    if row is None or not row.is_active or not row.title or row.mode != mode:
         return None
     theme = db.get(TypingTheme, row.theme_id) if row.theme_id else None
     if theme is not None and not theme.is_enabled:

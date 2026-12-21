@@ -1,7 +1,8 @@
 <script setup>
 /**
- * 中文打字「选文章」（2.38.0）：设置条里一个醒目的按钮，点开是面板 ——
- * 上方分类（古诗词 / 古文启蒙 / 中小学课文 / 美文词句），中间按难度筛，下方篇目卡片（标题、作者、字数）。
+ * 打字「选文章」（中文 2.38.0，英文 2.39.0）：设置条里一个醒目的按钮，点开是面板 ——
+ * 上方分类（中文：古诗词 / 古文启蒙 / 中小学课文 / 美文词句；英文：诗歌 / 寓言故事 / 经典名篇 / 名言美句），
+ * 中间按难度筛，下方篇目卡片（标题、作者、篇幅：中文字数、英文词数）。
  * 点一篇即选定；「随机」就是原来那样每次随机给一段。选了一篇，难度跟着这一篇走。
  *
  * 篇目列表只有标题、作者、字数，正文开练时由服务端发（/typing/sessions 带 article_id）。
@@ -12,6 +13,7 @@ import { api } from '../../api'
 
 const props = defineProps({
   modelValue: { type: Object, default: null },   // 选中的篇目 {id,title,author,difficulty,chars,theme}，null = 随机
+  mode: { type: String, default: 'chinese' },     // chinese / english：拉哪一种篇目，chars 是字数还是词数
   difficulty: { type: String, default: '' },
   difficulties: { type: Array, default: () => [] },
   disabled: { type: Boolean, default: false }
@@ -49,10 +51,12 @@ const themes = computed(() => {
 const inTab = computed(() => all.value.filter(a => a.theme === tab.value))
 const shown = computed(() => inTab.value.filter(a => !lv.value || a.difficulty === lv.value))
 const countOf = d => inTab.value.filter(a => a.difficulty === d).length
+const unit = computed(() => (props.mode === 'english' ? '词' : '字'))
+const hint = computed(() => (props.mode === 'english' ? '选一篇英文诗歌、寓言或名篇来练' : '选一篇古诗词、古文或课文来练'))
 
 async function load() {
   try {
-    all.value = (await api.typingArticles()) || []
+    all.value = (await api.typingArticles(props.mode)) || []
   } catch {
     all.value = []
   }
@@ -106,7 +110,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       class="tq-art-btn"
       :class="{ picked: !!modelValue }"
       :disabled="disabled"
-      :title="disabled ? '练习中不能换文章' : '选一篇古诗词、古文或课文来练'"
+      :title="disabled ? '练习中不能换文章' : hint"
       @click="show()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /></svg>
@@ -115,7 +119,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
     <button v-if="modelValue && !disabled" type="button" class="tq-art-x" title="不选了，回到随机" @click="pick(null)">换回随机</button>
-    <span v-if="modelValue" class="tq-art-meta">{{ modelValue.author }} · {{ modelValue.difficulty }} · {{ modelValue.chars }} 字</span>
+    <span v-if="modelValue" class="tq-art-meta">{{ modelValue.author }} · {{ modelValue.difficulty }} · {{ modelValue.chars }} {{ unit }}</span>
     <!-- 四个分类直接摆出来：不点开也知道能选什么，点哪个就打开到哪一类 -->
     <span v-else class="tq-art-kinds">
       <button v-for="t in themes" :key="t" type="button" :disabled="disabled" @click="show(t)">
@@ -170,7 +174,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           >
             <span class="t">{{ a.title }}</span>
             <span class="a">{{ a.author }}</span>
-            <span class="m"><em :class="'d-' + a.difficulty">{{ a.difficulty }}</em>{{ a.chars }} 字</span>
+            <span class="m"><em :class="'d-' + a.difficulty">{{ a.difficulty }}</em>{{ a.chars }} {{ unit }}</span>
           </button>
           <p v-if="!shown.length" class="empty">这一类里还没有篇目</p>
         </div>
