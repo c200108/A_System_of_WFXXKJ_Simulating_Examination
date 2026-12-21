@@ -155,10 +155,11 @@ def test_英文随机拼段不抽篇目():
             assert text and not any(c in text for c in titled)
 
 
-def test_落花生助词底改为的():
+def test_落花生助词底改为的_指物他改为它():
     items = json.loads(typing_texts.ARTICLES_FILE.read_text(encoding="utf-8"))
     c = next(it for it in items if it["title"] == "落花生")["content"]
     assert c.count("底") == 1 and "埋在地底" in c and "买种的买种" in c
+    assert "他" not in c and "买它来吃" in c and "把它们的果实" in c
 
 
 def test_已入库的旧版落花生_启动时换成订正版_老师改过的不动():
@@ -166,7 +167,8 @@ def test_已入库的旧版落花生_启动时换成订正版_老师改过的不
     items = {it["title"]: it for it in json.loads(typing_texts.ARTICLES_FILE.read_text(encoding="utf-8"))}
     new = items["落花生"]["content"]
     old = new.replace("的", "底")      # 造一个「旧版」只为测哈希匹配：真实旧版哈希写在 _ARTICLE_FIXES
-    key, title, old_hash = typing_texts._ARTICLE_FIXES[0]
+    key, title, old_hashes = typing_texts._ARTICLE_FIXES[0]
+    old_hash = old_hashes[0]
     with SessionLocal() as db:
         row = db.query(TypingText).filter(TypingText.title == "落花生").one()
         keep = (row.content, row.content_hash)
@@ -177,6 +179,11 @@ def test_已入库的旧版落花生_启动时换成订正版_老师改过的不
             db.flush()
             assert typing_texts._fix_articles(db) == 1
             assert row.content == new and row.content_hash == typing_texts.text_hash(new)
+            # 1b. 2.39.0 那一版（只改了「底」）也换
+            row.content, row.content_hash = "2.39.0 版", old_hashes[1]
+            db.query(AppMeta).filter(AppMeta.key == key).delete()
+            db.flush()
+            assert typing_texts._fix_articles(db) == 1 and row.content == new
             # 2. 老师改过（哈希对不上）：不动
             row.content, row.content_hash = old, typing_texts.text_hash(old)
             db.query(AppMeta).filter(AppMeta.key == key).delete()

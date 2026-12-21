@@ -244,25 +244,27 @@ def _seed_articles(db: Session, key: str, path: Path, theme_names: tuple, mode: 
     return added
 
 
-# 已入库篇目的订正（2.39.0 起）：(AppMeta 键, 标题, 旧正文的 content_hash)。新正文取 json 里同名那篇。
-# 只改正文还等于旧版的那一行 —— 老师改过、删掉的不动。
+# 已入库篇目的订正（2.39.0 起）：(AppMeta 键, 标题, 旧正文的 content_hash 们)。新正文取 json 里同名那篇。
+# 只改正文还等于某个旧版的那一行 —— 老师改过、删掉的不动。
 _ARTICLE_FIXES = (
-    # 《落花生》结构助词「底」按今天用字改为「的」（「埋在地底」不改）
-    ("typing_article_fix_luohuasheng", "落花生",
-     "8fcdc9448cdd3ef1e502aca08e305044d8c5d670aa4250a8ddbf70b359c5cd0d"),
+    # 《落花生》助词「底」改「的」（「埋在地底」不改）、指物的「他」改「它」（2.39.1）；
+    # 旧版：2.38.0 导入的原文、2.39.0 只改了「底」的那版
+    ("typing_article_fix_luohuasheng_v2", "落花生",
+     ("8fcdc9448cdd3ef1e502aca08e305044d8c5d670aa4250a8ddbf70b359c5cd0d",
+      "0012889e43628644c5ff7eb9aea953ee6e7e529accea2ec9d3ba18860c0419bf")),
 )
 
 
 def _fix_articles(db: Session) -> int:
     items = None
     fixed = 0
-    for key, title, old_hash in _ARTICLE_FIXES:
+    for key, title, old_hashes in _ARTICLE_FIXES:
         if db.get(AppMeta, key) is not None:
             continue
         if items is None:
             items = {it["title"]: it for it in json.loads(ARTICLES_FILE.read_text(encoding="utf-8"))}
         it = items[title]
-        row = db.scalar(select(TypingText).where(TypingText.title == title, TypingText.content_hash == old_hash))
+        row = db.scalar(select(TypingText).where(TypingText.title == title, TypingText.content_hash.in_(old_hashes)))
         new_hash = text_hash(it["content"])
         if row is not None and db.scalar(select(TypingText.id).where(TypingText.content_hash == new_hash)) is None:
             row.content, row.content_hash, row.origin = it["content"], new_hash, it["origin"][:512]
