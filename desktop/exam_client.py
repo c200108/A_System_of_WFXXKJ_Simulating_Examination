@@ -74,7 +74,7 @@ def selftest(report: Path, server: str = "") -> int:
             zipfile.ZipFile(Path(tmp) / "t.zip", "w").close()
             lines.append("√ 能写压缩包")
 
-        # ⑤ 校徽图标在不在包里。exe 自己的图标是打包时钉进去的，**窗口左上角
+        # ⑤ exe 图标在不在包里。exe 自己的图标是打包时钉进去的，**窗口左上角
         #    那个**要在运行时从附带文件里读 —— 源码下好好的、打包之后找不到，
         #    是这类"附带文件"最典型的毛病（和当年排掉 email 一个性质）。
         from client.shell import asset

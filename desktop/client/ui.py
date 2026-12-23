@@ -1163,7 +1163,7 @@ class ExamApp:
         # 每次都不一样，一看就是内存被踩了）。正式跑的时候它就是 None。
         self.root = root or tk.Tk()
         self.root.title(APP_NAME)
-        set_window_icon(self.root)             # 窗口左上角换成校徽，别用 Tk 那根羽毛
+        set_window_icon(self.root)             # 窗口左上角换成 exe 图标，别用 Tk 那根羽毛
         self.root.geometry("1000x680")
         self.root.minsize(900, 620)
         self.root.configure(bg=BG)

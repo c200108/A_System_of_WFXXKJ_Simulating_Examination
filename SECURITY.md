@@ -1,21 +1,25 @@
-# Security Policy
+# 安全策略
 
-## Supported Versions
+## 支持的版本
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+| 组件 | 接收安全更新的版本 |
+|---|---|
+| 服务端 | 最新的 2.x 版本 |
+| 学生端（Windows） | 最新的 4.x 版本 |
+| 教师端 APP（安卓） | 最新的 5.x 版本 |
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+旧版本请先升级到最新版本，再确认问题是否仍然存在。
 
-## Reporting a Vulnerability
+## 报告漏洞
 
-Use this section to tell people how to report a vulnerability.
+请**不要**在公开的 Issue 中描述安全漏洞。
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. 打开本仓库的 **Security → Report a vulnerability**，通过 GitHub 私密漏洞报告提交；
+2. 写明受影响的版本、复现步骤和可能的影响范围；
+3. 作者会在 7 天内确认收到，并在修复发布后致谢（如你愿意署名）。
+
+## 部署方自查
+
+- `.env` 中的数据库密码、`JWT_SECRET`、管理员密码必须为随机值，且不得提交到 Git；
+- 公网部署建议开启 HTTPS，并只开放必要端口；
+- 定期备份数据，并及时升级到最新版本。

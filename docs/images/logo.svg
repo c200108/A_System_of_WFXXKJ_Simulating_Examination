@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="WFXXKJ 信息科技教学与考试平台">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f7bff"/>
+      <stop offset="1" stop-color="#1d3fc4"/>
+    </linearGradient>
+    <linearGradient id="ck" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- 试卷 -->
+  <path d="M34 22h44l18 18v56a8 8 0 0 1-8 8H34a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z" fill="#fff"/>
+  <path d="M78 22v12a6 6 0 0 0 6 6h12z" fill="#c9d6ff"/>
+  <rect x="38" y="44" width="30" height="6" rx="3" fill="#3557e0"/>
+  <rect x="38" y="57" width="44" height="5" rx="2.5" fill="#c9d6ff"/>
+  <rect x="38" y="68" width="36" height="5" rx="2.5" fill="#c9d6ff"/>
+  <!-- 键盘键位 -->
+  <g fill="#e3e9ff">
+    <rect x="38" y="82" width="9" height="9" rx="2"/>
+    <rect x="50" y="82" width="9" height="9" rx="2"/>
+    <rect x="62" y="82" width="9" height="9" rx="2"/>
+  </g>
+  <!-- 判分对勾 -->
+  <circle cx="92" cy="92" r="20" fill="url(#ck)" stroke="#fff" stroke-width="5"/>
+  <path d="M83 92.5l6.5 6.5 12-13" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

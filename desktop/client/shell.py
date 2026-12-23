@@ -121,7 +121,7 @@ def asset(name: str) -> Path | None:
 
 
 def set_window_icon(root) -> None:
-    """给窗口换上校徽图标。
+    """给窗口换上 exe 图标。
 
     exe 本身的图标是打包时 `--icon` 定的，那管的是文件和任务栏上的图；**窗口
     左上角那个小图标是 Tk 自己的**（不设就是 Tk 那根羽毛），得在运行时设。

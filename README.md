@@ -1,350 +1,170 @@
-# 信息技术组卷台（前后端分离版）
+<div align="center">
 
-把原来的单文件 HTML 拆成：Vue 3 前端 + FastAPI 后端 + MySQL 数据库。
-题库进数据库、教师账号登录、Excel 模板上传由后端解析入库，题目改一次全校都看到。
+<img src="docs/images/logo.svg" width="112" alt="WFXXKJ 信息科技教学与考试平台">
 
-原页面里的**均衡抽题算法**和**Excel 校验规则**是原样移植过来的，行为一致，不是重新设计。
+# WFXXKJ 信息科技教学与考试平台
 
-> - 每个文件是干什么的、改功能该动哪里 → [docs/项目结构.md](docs/项目结构.md)
-> - 加了新功能怎么发到服务器 → [docs/开发与发布流程.md](docs/开发与发布流程.md)
-> - 部署到公网服务器 → [docs/部署指南.md](docs/部署指南.md)
-> - 机房里用 exe 考试（操作题在真系统里做）→ [desktop/README.md](desktop/README.md)
-> 要部署到有公网 IP 的机器给全校用 → 看 [docs/部署指南.md](docs/部署指南.md)
-> 
-> 想改学校名、默认题量、及格线、导入规则 → 改根目录的 [config.yaml](config.yaml)，重启后端即生效
+**面向中小学信息科技课的一体化教学平台：组卷、考试、机房真机操作判分、打字训练、成绩分析，一套系统全部覆盖。**
 
----
+![服务端](https://img.shields.io/badge/服务端-2.39-2346d8)
+![学生端](https://img.shields.io/badge/学生端-4.20-2346d8)
+![教师端APP](https://img.shields.io/badge/教师端APP-5.5-2346d8)
+![部署](https://img.shields.io/badge/部署-Docker%20一键-059669)
+![兼容](https://img.shields.io/badge/学生机-Win7%20起-059669)
+![版权](https://img.shields.io/badge/版权-保留所有权利-555)
 
-## 一、目录结构
+[功能](#-核心功能) · [界面](#-界面预览) · [快速开始](#-快速开始) · [使用流程](#-使用流程) · [注意事项](#-注意事项) · [版权](#-版权与许可)
 
-```
-A_System_of_WFXXKJ_Simulating_Examination/
-├─ 一键启动.bat              Windows 上双击就能跑（装依赖、建库、导题、开服务）
-├─ 一键停止.bat              停掉前后端（只杀 python/node，不误伤别的程序）
-├─ scripts/                  上面两个脚本调用的子脚本
-├─ config.yaml               集中配置：学校名、默认题量、及格线、导入规则……
-├─ docker-compose.yml        服务器部署用：数据库 / 后端 / 前端 三个容器
-├─ .env.example              端口、密码、密钥，复制成 .env 再改
-├─ backup/backup.sh          每天备份数据库和上传目录
-├─ legacy/信息技术组卷台.html   原来的单文件版本，存档 + 迁移数据源
-│
-├─ backend/                  Python FastAPI
-│  ├─ app/
-│  │  ├─ main.py             入口，挂载路由和 /uploads 静态目录
-│  │  ├─ config.py           所有配置从环境变量读
-│  │  ├─ database.py         数据库连接
-│  │  ├─ models.py           7 张表的定义
-│  │  ├─ schemas.py          接口出入参
-│  │  ├─ security.py         bcrypt 密码哈希 + JWT 签发
-│  │  ├─ deps.py             登录校验、管理员校验
-│  │  ├─ constants.py        十类知识范围等种子数据
-│  │  ├─ seed.py             首次启动建管理员、灌字典
-│  │  ├─ services/
-│  │  │  ├─ importer.py      Excel/CSV 解析与逐行校验（原 handleRows）
-│  │  │  ├─ sampler.py       均衡抽题（原 allocate / pick）
-│  │  │  ├─ paper.py         组卷：打乱选项、答案跟随、分大题、卷号
-│  │  │  └─ export.py        题库/试卷 Excel、学生答题网页
-│  │  └─ routers/            auth / dicts / questions / imports / papers
-│  ├─ alembic/               表结构迁移脚本
-│  ├─ tools/migrate_from_html.py   把老 HTML 里的题搬进数据库
-│  └─ tests/                 test_logic.py 核心逻辑 + test_api.py 接口端到端
-│
-├─ frontend/                 Vue 3 + Vite + Element Plus
-│  └─ src/views/             Login / Paper（组卷）/ Questions（题库）/ Import（导入）
-│                            Exams（考试）/ Users（账号）/ Take（学生答题，免登录）
-│
-├─ desktop/                  机房用的学生端 exe（操作题在真实系统里做）
-│  ├─ client/                api 联网 / snapshot 快照 / package 考试包 / ui 界面
-│  ├─ exam_client.py         入口，打包成 exe 的就是它
-│  ├─ build.py               打包（兼容 Win7/8/10/11，看它的开头说明）
-│  └─ tests/                 起一个真后端走完整条链路
-│
-└─ android/                  教师端安卓 APP（安卓 10 起）：原生界面，多模块（core + 六个功能模块）
-                             打包、签名、发给老师 → android/README.md
-```
-
-> 教师端 APP 是**原生界面、同一套数据**：组卷、题库、考试等功能与教师端网页一一对应，
-> 业务走同一套 `/api`；APP 只多两个接口：`/api/app/info` 认服务器、`/api/app/session`
-> 前台心跳续期登录，见 `backend/app/routers/app_mobile.py`。
->
-> 桌面端**不是另一套系统**：学生、试卷、考试全部来自同一个库，交卷走的还是
-> `/api/take/{token}/submit`，所以判分、成绩页、阅卷界面都没动。
-> 后端那一半在 `backend/app/routers/desk.py`。
+</div>
 
 ---
 
-## 二、跑起来
+## 📌 项目简介
 
-### 方式 A：Windows 上双击运行（自己电脑试用、备课时用这个）
+WFXXKJ 信息科技教学与考试平台是为中小学信息科技（信息技术）学科设计的教学与测评系统。教师在网页后台完成题库建设、组卷、发布考试和成绩分析；学生通过浏览器或机房 Windows 客户端参加考试和打字训练。选择、判断、填空题由服务器自动判分，Windows 与 WPS 真机操作题由学生端采集操作结果后自动判分。
 
-双击项目根目录的 **`一键启动.bat`**。它会自己做完这些事：
-
-1. 检查 Python（要 3.10 以上）和 Node.js，缺了会直接告诉你去哪儿装；
-2. 建 Python 虚拟环境、装后端依赖；
-3. 建库、建管理员账号、灌知识范围字典；
-4. 首次运行时把 `legacy/` 里那份 HTML 的题目和图片导进数据库；
-5. 装前端依赖；
-6. 起前后端两个服务，浏览器自动打开 `http://localhost:5173`。
-
-第一次要联网装依赖，三到五分钟；以后再启动十几秒。
-默认账号见 `backend\.env` 里的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`（默认 `admin` / `admin123`，**登录后立刻改**）。
-
-停止服务：关掉弹出的两个黑窗口，或者双击 `一键停止.bat`。
-
-这种方式用的是 SQLite，数据在 `backend\data\app.db`，不需要装 MySQL 和 Docker。
-适合一个人用；要给全校用，走下面的方式 B。
-
-**可能遇到的两个问题**
-
-- `npm error ECONNREFUSED 127.0.0.1:33210` —— npm 配了代理但代理软件没开。把代理开起来，或者清掉配置：
-  `npm config delete proxy` 和 `npm config delete https-proxy`。
-- 端口 8000 或 5173 被别的程序占了 —— 先用 `netstat -ano | findstr :8000` 看是谁。
-  换端口不用改代码：后端启动时加 `--port 8001`，前端启动前设一个环境变量即可：
-
-  ```bash
-  set VITE_API_TARGET=http://127.0.0.1:8001 && npm run dev
-  ```
-
-  （`VITE_PORT` 同理，用来换前端自己的端口。）
-
-### 方式 B：Docker 部署（服务器上用这个）
-
-```bash
-cp .env.example .env
-```
-
-拉镜像先走 Docker Hub 官方（`docker.io`），连续两次失败后再依次试公共镜像站 `docker.m.daocloud.io`、`docker.1ms.run`。
-镜像站要登录时，命令行里会现场问用户名、密码（不会存进项目）。用 `./deploy.sh` 部署、升级才会按这个规则自动重试。
-
-改 `.env` 里的三处：`MYSQL_PASSWORD`、`JWT_SECRET`、`ADMIN_PASSWORD`。然后：
-
-```bash
-docker compose up -d --build
-```
-
-浏览器打开 `http://服务器IP:8080`，用 `.env` 里的管理员账号登录。
-后端接口文档在 `http://服务器IP:8080/docs`（本地开发时是 `http://127.0.0.1:8000/docs`）。
-
-### 方式 C：手工启动（改代码时用这个）
-
-后端，用 SQLite，不需要装 MySQL：
-
-```bash
-cd backend
-python -m venv .venv && .venv/Scripts/activate
-pip install -r requirements.txt
-cp .env.example .env
-alembic upgrade head && python -m app.seed
-uvicorn app.main:app --reload
-```
-
-前端另开一个终端：
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-打开 `http://localhost:5173`，Vite 会把 `/api` 代理到 8000 端口。
-
-### 把老题库搬进来
-
-`一键启动.bat` 首次运行时已经自动做过了。要手工再跑：
-
-```bash
-cd backend
-python -m tools.migrate_from_html
-```
-
-不带参数就读 `legacy/信息技术组卷台.html`，也可以在后面指定别的文件路径。
-
-实测结果：原文件 341 道题，其中 **10 道题干重复**被自动跳过，实际入库 **331 题**，
-26 张 base64 图片落成 `data/uploads/images/*.png` 文件，数据库里只存路径。
-去重按题干哈希（忽略空白差异），重复执行不会灌进重复数据。
-
----
-
-## 三、改配置：config.yaml
-
-系统"怎么用"的部分集中在根目录的 `config.yaml`，改完重启后端生效
-（双击 `一键停止.bat` 再双击 `一键启动.bat`；Docker 部署用 `docker compose restart backend`）。
-
-| 段落 | 管什么 |
-|---|---|
-| `school` | 印在卷头的学校名 |
-| `paper` | 默认卷名、考试时长、各题型默认数量、是否打乱选项、大题序号、卷号前缀 |
-| `exam` | 及格线、学生链接口令长度、发布考试四个开关的默认状态 |
-| `bank` | 首次建库用的知识范围与题型；是否每次启动都以本文件为准同步 |
-| `import` | 导入表头、题型识别关键词、判断题答案的各种写法、选项分隔符、最多几个选项 |
-| `upload` | 上传大小上限、允许的图片格式 |
-
-**三条要点：**
-
-1. **密钥不在这里**。数据库密码、JWT 密钥、管理员初始密码在 `backend/.env`，
-   因为 `config.yaml` 要提交进 Git，写进来等于公开。
-2. **知识范围的日常增删走界面**，不要改这里。`bank.scopes` 只在第一次建库时用作初始值，
-   之后以数据库为准（想让文件说了算，把 `bank.sync_on_start` 改成 `true`）。
-3. **改错不会静默失效**。键名拼错、类型不对、取值超范围，后端启动时直接报错并指出是哪一项：
-
-   ```
-   配置文件有问题，系统没有启动：
-     D:\...\config.yaml
-     下面这些项填得不对：
-       exam → pass_score：Input should be less than or equal to 100
-   ```
-
-前端也读同一份配置（启动时调 `GET /api/config`），所以组卷页的默认题量、
-成绩表的及格线标红，改 YAML 之后一起变。
-
----
-
-## 四、功能一览
-
-组卷页：
-
-- 卷头填标题、学校、考试时长，卷号自动生成（`NO.12345`）
-- 三种模式切换：**试卷**（学生用）/ **答案卷**（选择判断答案排成格子、操作题列要点）/ **在线自测**（直接在页面上作答，交卷自动判分）
-- **打乱选择题的选项顺序**，正确答案自动跟着换，防止同桌抄
-- 跳过原卷未给答案的题、必出题优先、按知识范围限定、随机种子（同种子出同一套卷）
-- **换一批**：同样的条件重新抽
-- 打印 / 存 PDF、**导出学生答题网页**、**导出本卷 Excel**
-- 试卷可存档，历史试卷重新打开时选项顺序和当初印出去的一模一样
-
-题库页：按题干关键字、题型、知识范围、来源筛选，只看必出题；点图片放大；
-导出完整题库 / 只导出我补充的题 / 按当前筛选条件导出。
-
-导入页：xlsx 和 csv 都能传（CSV 的 GBK 编码自动识别），逐行校验、失败原因带行号、题干查重。
-
-界面：深色 / 浅色切换，记在本机。
-
-考试页（正式考试）：把存档的试卷发布成考试，学生凭链接作答，**判分在服务器上做**。
-
-- 学生**不需要账号**，打开 `/take/<口令>` 填姓名班级学号就能答
-- **题目发给学生时不带答案** —— 取卷接口从结构上就没有 answer 字段，判分只在后端进行
-- 四个开关：开放 / 交卷看分数 / 交卷看答案 / 允许重考（正式考试建议只开前两个）
-- 同一学号默认只能交一次
-- 成绩自动汇总：交卷数、均分、最高最低、每个学生的得分与答卷明细
-- 「错得最多的题」直接列出来，讲评时用
-- 导出成绩 Excel 三张表：成绩汇总 / 每题正确率分析 / 操作题原文（供人工评阅）
-
-个人云盘（2.25.0）：每位老师一块独立网盘（开源网盘 OpenList，地址 `/cloud/`），管理员在「账号」页设总容量、给老师分空间，
-老师点顶栏「☁ 个人云盘」免登录进入，上传超额由平台拦下。部署和维护见 [docs/部署指南.md](docs/部署指南.md)「个人云盘」一节。
-
-### 两种给学生用的方式，怎么选
-
-| | 导出学生答题网页 | 发布考试 |
+| 版本 | 适用场景 | 仓库 |
 |---|---|---|
-| 判分在哪 | 学生浏览器 | 服务器 |
-| 答案位置 | **内嵌在网页源码里，学生能看到** | 只在服务器，学生拿不到 |
-| 成绩收集 | 学生自己导出成绩单再交给老师 | 自动汇总，导出 Excel |
-| 需要联网 | 不需要，文件发过去就行 | 需要能访问本系统 |
-| 适合 | 课后练习、自测、发到 GitHub Pages | **正式考试、随堂测验** |
+| **在线版**（本仓库） | 学校服务器或云服务器，Docker 部署，全校共用 | [A_System_of_WFXXKJ_Simulating_Examination](https://github.com/c200108/A_System_of_WFXXKJ_Simulating_Examination) |
+| **机房局域网版** | 无外网的 Windows 7 机房，一台教师机即服务器 | [A_System_of_WFXXKJ_Simulating_Examination_LAN](https://github.com/c200108/A_System_of_WFXXKJ_Simulating_Examination_LAN) |
 
-## 五、数据库表
+## ✨ 核心功能
 
-| 表 | 存什么 |
+| 模块 | 能力 |
 |---|---|
-| `users` | 账号、bcrypt 密码哈希、姓名、角色（admin/teacher）、是否停用 |
-| `dict_items` | 知识范围、题型两类枚举。**加一类新范围只改这张表，不改代码** |
-| `questions` | 题型、题干、答案、知识范围、来源、图片路径、必出标记、软删除标记、题干哈希（查重） |
-| `options` | 题目的 A/B/C/D 选项，随题目级联删除 |
-| `papers` / `paper_items` | 保存下来的试卷、题目顺序、打乱后的选项快照 |
-| `exams` | 发布出去的考试：口令、开放状态、四个开关 |
-| `exam_submissions` | 学生答卷：原始作答、判分明细、得分 |
-| `import_logs` | 谁、什么时候、导了哪个文件、成功失败各几条、原件存到哪 |
-| `cloud_accounts` | 个人云盘：老师在 OpenList 里的登录名、文件夹、分到的空间、实际用量、加密存的云盘密码 |
+| **题库** | 选择、多选、判断、填空、操作题；Excel/CSV 批量导入，Word 试卷转题库；题干查重；知识范围分类；停用与批量操作 |
+| **仿真操作题** | 网页内拖拽、热区点选、流程图、命令行等仿真题型，自动判分 |
+| **组卷** | 按大题、题型和知识范围均衡抽题；选择判断题乱序、选项乱序；答案卷；试卷存档；导出 Excel 和学生答题网页 |
+| **考试** | 按班级发布；每位学生独立抽卷；倒计时与到点强制交卷；临时保存；重考次数与交卷门槛；签到自动认座 |
+| **判分与批阅** | 题目下发时不含答案，判分全部在服务器完成；机判不了的操作题进入待批阅；支持重判 |
+| **机房学生端** | Windows 桌面客户端（C++ Qt，单文件，Win7 起可用），操作题在真实的资源管理器、记事本、WPS 中完成，交卷自动判分 |
+| **成绩分析** | 分数段分布、班级对比、箱线图、每题得分率、难度与区分度、知识范围掌握情况、自动结论；成绩与错题导出 Excel |
+| **打字训练** | 打字入门、英文、中文、自由练习与整篇文章；速度曲线与历次成绩；可选闯关小游戏 |
+| **班级与学情** | 学生与班级管理、学号或姓名登录、学生学情与打字学情 |
+| **教师协作** | 实时通讯、机房使用表、个人云盘（可选在线编辑 Office 文档）、反馈 |
+| **教师端 APP** | 安卓原生 APP（安卓 10 起），组卷、题库、考试、成绩随时处理 |
+| **运维** | Docker 一键部署与升级；网页端数据备份、还原与一键更新；可选 HTTPS |
 
-两个刻意的设计：题目**软删除**（`is_deleted` 标记），误删能恢复；图片**存文件不存 base64**，数据库不会被撑爆。
+## 🖼 界面预览
 
----
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/screenshot-dashboard.jpg" alt="教师工作台"><p align="center">教师工作台</p></td>
+<td width="50%" valign="top"><img src="docs/images/screenshot-analysis.jpg" alt="成绩分析"><p align="center">成绩分析</p></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/screenshot-exam.jpg" alt="学生答题"><p align="center">学生答题</p></td>
+<td width="50%" valign="top"><img src="docs/images/screenshot-typing.jpg" alt="打字训练"><p align="center">打字训练</p></td>
+</tr>
+</table>
 
-## 六、接口一览
+> 截图中的学校、班级和学生均为演示数据。
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/api/auth/login` | 登录，返回 JWT |
-| GET | `/api/auth/me` | 当前登录人 |
-| POST | `/api/auth/password` | 改自己的密码 |
-| GET/POST/DELETE | `/api/auth/users` | 教师账号管理（管理员） |
-| GET/POST | `/api/dicts` | 知识范围、题型清单 |
-| GET | `/api/questions` | 题库分页查询（关键字/题型/范围过滤） |
-| GET | `/api/questions/stats` | 题库概况 |
-| POST/PUT/DELETE | `/api/questions` | 增改删（删是软删除） |
-| POST | `/api/questions/upload-image` | 上传配图，返回 URL |
-| GET | `/api/imports/template` | 下载空白 Excel 模板 |
-| POST | `/api/imports/questions` | **上传模板文件 → 解析 → 校验 → 入库** |
-| GET | `/api/imports/logs` | 导入记录 |
-| GET | `/api/questions/export.xlsx` | 导出题库 Excel，支持全部筛选条件 |
-| POST | `/api/papers/preview-plan` | 只算名额分布，不抽题 |
-| POST | `/api/papers/generate` | 均衡抽题组卷，含打乱选项、卷头、分组 |
-| POST | `/api/papers/export/xlsx` | 导出本卷 Excel |
-| POST | `/api/papers/export/student-html` | **导出学生答题网页**（单文件，可直接分发） |
-| GET/DELETE | `/api/papers` | 历史试卷 |
-| POST/GET/PATCH/DELETE | `/api/exams` | 发布考试、开关、删除 |
-| GET | `/api/exams/{id}/submissions` | 成绩列表与单份答卷明细 |
-| GET | `/api/exams/{id}/stats` | 每题正确率分析 |
-| GET | `/api/exams/{id}/export.xlsx` | 成绩汇总导出（三张表） |
-| GET | `/api/take/{token}` | **学生取卷，公开访问，不含答案** |
-| POST | `/api/take/{token}/submit` | **学生交卷，后端判分** |
-| GET | `/api/app/info` | 教师端 APP 认服务器（公开） |
-| POST | `/api/app/session` | 教师端 APP 前台心跳：确认在线、令牌用掉四分之一寿命时换新 |
+## 🚀 快速开始
 
-接口文档是 FastAPI 自动生成的，改了接口文档自动跟着变，不用另写一份。
+> 本软件保留所有权利。部署到学校或用于任何商业用途前，请先通过 [Issues](../../issues) 联系作者获取授权。
 
-### 模板上传的完整链路
+### 方式一：Linux 服务器部署（推荐，全校使用）
 
-1. 前端把 `.xlsx` 传到 `POST /api/imports/questions`，请求头带 JWT；
-2. 后端 openpyxl 逐行读，多张工作表一起读；
-3. 按原页面同一套规则校验：题型能否识别、知识范围是否在十类之内、判断题答案归一成 正确/错误、选项拆成 A/B/C/D、选择题答案必须落在选项里；
-4. 题干哈希去重，和库里已有题重复的自动跳过；
-5. 合格的写进 `questions` + `options`，原件存一份到 `data/uploads/imports/`，结果记进 `import_logs`；
-6. 返回 `{总行数, 成功, 失败, 重复跳过, 各题型条数, 失败明细[工作表, 行号, 原因]}`；
-7. 前端展示结果表格，题库页刷新即可看到新题，组卷马上能抽到。
+**准备**：一台 Linux 服务器（推荐 Ubuntu 22.04 及以上，建议 2 核 4 GB 内存、预留 3 GB 磁盘）。
 
----
-
-## 七、后期维护与更新
-
-**改代码**：Git 管起来；接口文档自动生成；改表结构一律写 Alembic 迁移脚本，不手工改表：
+**全新服务器一条命令完成**（自动安装 git 与 Docker、下载代码并部署）：
 
 ```bash
-cd backend
-alembic revision --autogenerate -m "给题目加难度字段"
-alembic upgrade head
+curl -fsSL https://raw.githubusercontent.com/c200108/A_System_of_WFXXKJ_Simulating_Examination/main/scripts/bootstrap.sh | sudo bash
 ```
 
-容器下次启动会自动 `alembic upgrade head`，服务器上不用手动执行。
+**或按步骤部署**：
 
-**改测试**：动了抽题策略、导入规则或接口，先跑测试：
+1. **安装 Docker**：`curl -fsSL https://get.docker.com | sh`（国内服务器可先运行 `scripts/setup-docker-cn.sh`）。
+2. **下载代码**
+   ```bash
+   git clone https://github.com/c200108/A_System_of_WFXXKJ_Simulating_Examination.git
+   cd A_System_of_WFXXKJ_Simulating_Examination
+   ```
+3. **一键部署**
+   ```bash
+   chmod +x deploy.sh && sudo ./deploy.sh
+   ```
+   脚本会生成 `.env`，并为数据库密码、`JWT_SECRET` 和管理员密码自动生成随机值，随后构建、启动并检查服务。
+4. **放行端口**：在服务器防火墙或云服务器安全组中放行 `8080`（即 `.env` 中的 `WEB_PORT`）。
+5. **登录使用**
+   - 教师后台：`http://服务器地址:8080/js`，管理员账号与密码见 `.env` 中的 `ADMIN_USERNAME`、`ADMIN_PASSWORD`
+   - 学生入口：`http://服务器地址:8080/`
+
+### 方式二：Windows 电脑试用（单机体验）
+
+1. 安装 [Python 3.10+](https://www.python.org/downloads/) 和 [Node.js 20 LTS](https://nodejs.org/)。
+2. 下载本仓库（Code → Download ZIP）并解压。
+3. 双击 **`一键启动.bat`**，首次运行会自动安装依赖、建库、导入示例题库（约 3～5 分钟）。
+4. 浏览器自动打开后，用 `backend\.env` 中的管理员账号登录。
+5. 使用结束后双击 **`一键停止.bat`**。
+
+### 方式三：机房无外网
+
+使用 [机房局域网版](https://github.com/c200108/A_System_of_WFXXKJ_Simulating_Examination_LAN)：一台 Windows 7 及以上的教师机作为服务器，依赖全部离线安装，学生机在局域网内答题。
+
+### 升级
 
 ```bash
-cd backend && pytest -v
-```
-
-64 个用例，分三块：`test_logic.py` 管抽题算法、打乱选项、Excel/CSV 校验的边界；
-`test_api.py` 用 FastAPI 的 TestClient 打真实链路——登录、建题查重、下载模板再传回去导入、组卷存档、三个导出；
-`test_exam.py` 覆盖正式考试全流程，其中 `test_answers_never_reach_the_student`
-逐字检查学生响应里没有任何答案，**改考试相关代码后一定要看这条还过不过**。
-测试跑在临时目录的独立 SQLite 上，不会碰 `data/app.db` 里的真实题库。
-
-**加新知识范围**：管理员在「账号」以外走 `POST /api/dicts`（或直接改 `dict_items` 表）加一条，前端下拉框和导入校验立刻认。不用改代码、不用重新部署。
-
-**数据安全**：题目软删除可恢复；上传原件留底；`backup/backup.sh` 加到 crontab 每天备份，保留 30 天：
-
-```bash
-0 2 * * * /opt/A_System_of_WFXXKJ_Simulating_Examination/backup/backup.sh
-```
-
-**部署升级**：改完代码在服务器上
-
-```bash
+cd A_System_of_WFXXKJ_Simulating_Examination
 git pull && sudo ./deploy.sh
 ```
 
-`deploy.sh` 重跑不会动已有的 `.env`，拉镜像按「官方两次、再试两个公共镜像站」自动重试（直接
-`docker compose up -d --build` 不会自动重试，也不会换镜像站）。
+数据库与上传文件保存在 Docker 卷和 `data/` 目录中，升级不会丢失。系统管理员也可以在网页「系统设置 → 数据备份与系统更新」中一键升级。
 
-数据库数据在 docker 卷里、上传目录挂在宿主机 `./data/uploads`，容器重建都不丢。前端更新后学生刷新页面即生效。
+## 🧭 使用流程
 
-**配置**：数据库密码、JWT 密钥全部走环境变量，代码里没有任何明文密码。换 `JWT_SECRET` 会让所有人重新登录，属于正常现象。
+**教师**
+
+1. **建班级与学生**：「学生」页面导入学生名单（Excel），系统按学号生成账号，初始密码 `123456`。
+2. **建题库**：「题库」页面下载导入模板，填好后上传；也可上传 Word 试卷自动转换。
+3. **组卷**：「组卷」页面设置大题、题型数量和分值，点击「生成试卷」，确认后存档。
+4. **发布考试**：「考试」页面选择存档试卷和参加班级，设置时长与交卷规则后发布。
+5. **看成绩**：考试过程中可实时查看交卷情况；结束后在「成绩分析」查看报告、导出 Excel，处理待批阅的操作题。
+
+**学生**
+
+1. 浏览器打开学生入口，或在机房电脑上双击学生端 exe。
+2. 用学号（或姓名）和密码登录，建议首次登录后修改密码。
+3. 在「考试」中进入老师发布的考试，答题完成后点击「交卷」。
+4. 在「打字训练」中练习，成绩自动记录，教师可在「打字学情」中查看。
+
+**机房学生端**
+
+1. 在 [Releases](../../releases/latest) 下载学生端 exe（32 位版本兼容 32/64 位 Windows）。
+2. 将 exe 复制到学生机，首次打开时在登录页右下角设置服务器地址；也可由教师在后台导出已写好地址的 exe 统一分发。
+3. 学生登录后即可参加考试，操作题在真实的 Windows 和 WPS 中完成。
+
+更详细的说明见 [部署指南](docs/部署指南.md)、[学生端说明](desktop/README.md)、[教师端 APP](android/README.md)、[项目结构](docs/项目结构.md)。
+
+## ⚠️ 注意事项
+
+- **保管好 `.env`**：其中保存数据库密码、`JWT_SECRET` 和管理员密码，不要提交到 Git 或发给他人；手工部署时务必替换其中所有 `change_this_` 开头的默认值。
+- **学生初始密码**：新建与重置的学生账号初始密码均为 `123456`，请提醒学生首次登录后修改。
+- **公网部署**：建议开启 HTTPS（见部署指南）；中国大陆服务器使用域名对外服务需完成 ICP 备案。
+- **定期备份**：在「系统设置」中下载备份，或将 `backup/backup.sh` 加入定时任务；升级前先备份。
+- **学生机浏览器**：网页端兼容 Chrome 69 及以上；Windows 7 机房建议使用学生端 exe。
+- **个人信息保护**：系统会保存学生姓名、学号、班级与成绩，部署方应遵守《个人信息保护法》及学校数据管理规定，仅在授权范围内使用，不要将真实名单或成绩上传到公开仓库。
+- **题库内容**：内置示例题目仅供演示与教学参考；正式考试或商业使用前，请自行确认题目来源的使用授权。
+- **可选组件**：个人云盘基于 OpenList，在线编辑基于 ONLYOFFICE Docs，均以独立容器运行，遵循各自的开源许可。
+
+## 🛠 技术栈
+
+| 层 | 技术 |
+|---|---|
+| 后端 | Python 3.12、FastAPI、SQLAlchemy、Alembic |
+| 数据库 | MySQL 8（服务器）/ SQLite（单机与局域网版） |
+| 前端 | Vue 3、Vite、Element Plus、ECharts |
+| 学生端 | C++ / Qt 5.15（静态链接，单文件） |
+| 教师端 APP | Android 原生（Java） |
+| 部署 | Docker Compose、Nginx |
+
+## 📄 版权与许可
+
+Copyright © 2026 **c200108**. All rights reserved.
+
+- 本项目的源代码、界面设计、图标与文档由 **c200108** 主持创作，著作权归作者所有。
+- 公开源代码仅供浏览与学习交流。未经作者书面授权，不得复制、修改、部署、分发或用于任何商业用途，完整条款见 [LICENSE](LICENSE)。
+- 学校试用、商业授权与定制开发，请通过 [GitHub Issues](../../issues) 联系作者。
+- 本项目使用的第三方组件（字体、前后端依赖库、OpenList、ONLYOFFICE、Qt 等）版权归各自所有者，并按其原有许可使用。

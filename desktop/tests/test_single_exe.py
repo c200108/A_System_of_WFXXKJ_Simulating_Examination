@@ -148,7 +148,7 @@ def test_两种位数的exe互不覆盖(tmp_path, monkeypatch):
 
 
 def test_两种位数的图标不一样(monkeypatch, tmp_path):
-    """32 位用蓝红那枚，64 位用金红那枚 —— 拿到手不用看文件名就知道是哪一份。
+    """32 位用橙色那枚，64 位用蓝色那枚 —— 拿到手不用看文件名就知道是哪一份。
 
     文件名会被改（教师端换了 IP，网管改个名就完事），图标不会。而发错的后果
     不对称：64 位那份在 32 位机器上双击根本不出来。
@@ -172,12 +172,12 @@ def test_少一枚图标就用另一枚顶上(monkeypatch, tmp_path):
     assert build.icon_for(32) is None and build.icon_for(64) is None
 
     (box / "考试客户端.ico").write_bytes(b"ico")
-    assert build.icon_for(32).name == "考试客户端.ico"     # 蓝红那枚还没做
+    assert build.icon_for(32).name == "考试客户端.ico"     # 32 位那枚还没做
 
 
 def test_打进包里的图标一律叫考试客户端ico(monkeypatch, tmp_path):
     """窗口左上角那个图标是运行时**按固定名字**从附带文件里读的
-    （`shell.asset("考试客户端.ico")`）。蓝红那枚在仓库里另有其名，原样打进去
+    （`shell.asset("考试客户端.ico")`）。32 位那枚在仓库里另有其名，原样打进去
     运行时就找不着，窗口会退回 Tk 那根羽毛 —— 所以打包前改名复制一份。
     """
     monkeypatch.setattr(build, "HERE", tmp_path)
