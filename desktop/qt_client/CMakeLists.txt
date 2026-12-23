@@ -18,7 +18,7 @@ set(CMAKE_AUTORCC ON)
 
 option(NAME_LOGIN "姓名登录版" OFF)
 set(BAKED_SERVER "" CACHE STRING "打包时烤进去的教师端地址")
-set(CLIENT_VERSION "4.20.2" CACHE STRING "学生端版本号")
+set(CLIENT_VERSION "4.20.3" CACHE STRING "学生端版本号")
 set(UPDATE_URL "c200108/A_System_of_WFXXKJ_Simulating_Examination" CACHE STRING "检查更新的源（GitHub 仓库或清单地址，几个用逗号隔开）")
 set(CHANNEL "online" CACHE STRING "更新渠道 online / lan")
 
@@ -66,7 +66,12 @@ list(APPEND _v 0 0 0)
 list(GET _v 0 VER_MAJOR)
 list(GET _v 1 VER_MINOR)
 list(GET _v 2 VER_PATCH)
-set(APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../图标/考试客户端.ico")
+# 图标按位数区分：64 位蓝色，32 位蓝红（橙色）
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+  set(APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../图标/考试客户端-蓝红.ico")
+else()
+  set(APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../图标/考试客户端.ico")
+endif()
 # 地址槽占位：标记 + 120 个 ~（和 client/slot.py、服务端 client_exe.py 一样）
 string(REPEAT "~" 120 _fill)
 set(SLOT_PLACEHOLDER "WFXXKJ-SERVER=${_fill}")

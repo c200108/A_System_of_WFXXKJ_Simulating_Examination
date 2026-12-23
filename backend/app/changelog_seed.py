@@ -58,6 +58,13 @@ from datetime import date
 # 结构：(版本号, 发布日期, [(变动类型, 内容), ...])
 VERSIONS: list[tuple[str, date, list[tuple[str, str]]]] = [
     (
+        "4.20.3",
+        date(2026, 12, 23),
+        [
+            ("Changed", "学生桌面端图标改用项目通用图标：64 位为蓝色，32 位为橙色。功能与 4.20.2 相同。"),
+        ],
+    ),
+    (
         "4.20.2",
         date(2026, 12, 12),
         [
